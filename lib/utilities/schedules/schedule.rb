@@ -10,10 +10,10 @@ module RubyRaider
     # One scheduled test run: the shared rule (Rule) plus which tests run and how (show_browser). The OS
     # entry runs `raider schedule run NAME` only; the selection, retries, notify and show_browser are
     # read from schedules.yml at run time. Immutable.
-    # :reek:TooManyInstanceVariables { max_instance_variables: 14 } -- the fields of a schedules.yml entry
+    # :reek:TooManyInstanceVariables { max_instance_variables: 15 } -- the fields of a schedules.yml entry
     class Schedule < Rule
       KIND = Kind::TESTS
-      KEYS = %w[name every at on retries notify show_browser selection os_id ruby bundle gem_env created_at].freeze
+      KEYS = %w[name every at on retries notify show_browser selection os_id ruby bundle gem_env bundle_env created_at].freeze
       LINUX = /linux/
       NO_BROWSER_ON_LINUX = "Show the browser isn't available for scheduled runs on Linux"
 
@@ -28,7 +28,7 @@ module RubyRaider
 
         root = project.root
         new(name: name, every: every, at: at, on: on, retries: retries, notify: notify, show_browser: show_browser, selection: selection,
-            os_id: os_id_for(root, name), ruby: RbConfig.ruby, bundle: bundle_path, gem_env: captured_gem_env,
+            os_id: os_id_for(root, name), ruby: RbConfig.ruby, bundle: bundle_path, gem_env: captured_gem_env, bundle_env: captured_bundle_env,
             project_root: root, created_at: now.getutc.iso8601)
       end
 
@@ -46,8 +46,9 @@ module RubyRaider
         schedule
       end
 
+      # bundle_env: nil (an entry written before it existed) is none
       def initialize(name:, every:, at:, on:, retries:, selection:, os_id:, ruby:, bundle:, gem_env:, project_root:, created_at:, notify: false,
-                     show_browser: false)
+                     show_browser: false, bundle_env: {})
         super()
         @name = checked_name(name)
         @every = checked_every(every)
@@ -61,14 +62,18 @@ module RubyRaider
         @ruby = checked_path('ruby', ruby)
         @bundle = checked_path('bundle', bundle)
         @gem_env = checked_gem_env(gem_env)
+        @bundle_env = checked_bundle_env(bundle_env)
         @project_root = checked_path('project_root', project_root)
         @created_at = checked_text('created_at', created_at)
         freeze
       end
 
+      # bundle_env only when something was captured, so an entry without it is written as before
       def to_h
-        { 'name' => name, 'every' => every, 'at' => at, 'on' => on, 'retries' => retries, 'notify' => notify, 'show_browser' => show_browser,
-          'selection' => selection.to_h, 'os_id' => os_id, 'ruby' => ruby, 'bundle' => bundle, 'gem_env' => gem_env.dup, 'created_at' => created_at }
+        hash = { 'name' => name, 'every' => every, 'at' => at, 'on' => on, 'retries' => retries, 'notify' => notify, 'show_browser' => show_browser,
+                 'selection' => selection.to_h, 'os_id' => os_id, 'ruby' => ruby, 'bundle' => bundle, 'gem_env' => gem_env.dup }
+        hash['bundle_env'] = bundle_env.dup unless bundle_env.empty?
+        hash.merge('created_at' => created_at)
       end
 
       private

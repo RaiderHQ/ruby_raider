@@ -12,6 +12,7 @@ module RubyRaider
       def days: () -> Array[String]
       def argv: () -> Array[String]
       def env: () -> Hash[String, String]
+      def bundle_env: () -> Hash[String, String]
       def working_directory: () -> String
       def log_path: () -> String
       def rule_text: () -> String
@@ -24,6 +25,7 @@ module RubyRaider
       CLOCK: Regexp
       MINUTE: Regexp
       GEM_ENV: Array[String]
+      BUNDLE_ENV: Array[String]
       SYSTEM_PATH: Array[String]
 
       attr_reader name: String
@@ -36,6 +38,7 @@ module RubyRaider
       attr_reader ruby: String
       attr_reader bundle: String
       attr_reader gem_env: Hash[String, String]
+      attr_reader bundle_env: Hash[String, String]
       attr_reader project_root: String
       attr_reader created_at: String
 
@@ -44,6 +47,8 @@ module RubyRaider
       def self.os_id_prefix_for: (String project_root) -> String
       def self.bundle_path: () -> String
       def self.captured_gem_env: () -> Hash[String, String]
+      def self.captured_bundle_env: () -> Hash[String, String]
+      def self.captured: (Array[String] keys) -> Hash[String, String]
 
       def kind: () -> Kind
       def hour: () -> Integer
@@ -66,6 +71,8 @@ module RubyRaider
       def checked_os_id: (untyped os_id) -> String
       def checked_path: (String label, untyped path) -> String
       def checked_gem_env: (untyped gem_env) -> Hash[String, String]
+      def checked_bundle_env: (untyped bundle_env) -> Hash[String, String]
+      def checked_setting: (String key, untyped value) -> String
       def checked_text: (String label, untyped text) -> String
     end
   end

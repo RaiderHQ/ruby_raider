@@ -38,10 +38,10 @@ RSpec.describe RubyRaider::Schedules::Os::TaskScheduler do # rubocop:disable RSp
   let(:scheduler) { described_class.new(kind: RubyRaider::Schedules::Kind::TESTS, runner: runner, clock: clock, schtasks: schtasks) }
   let(:now) { Time.utc(2026, 11, 9, 10, 0, 0) }
 
-  def schedule(dir: project_dir, gem_env: {}, bundle: '/opt/ruby/bin/bundle', **options)
+  def schedule(dir: project_dir, gem_env: {}, bundle_env: {}, bundle: '/opt/ruby/bin/bundle', **options)
     FileUtils.mkdir_p(dir)
-    # Hermetic: the GEM_HOME/GEM_PATH and bundle this spec runs with never reach the entry; a spec passes its own
-    allow(RubyRaider::Schedules::Schedule).to receive_messages(captured_gem_env: gem_env, bundle_path: bundle)
+    # Hermetic: the GEM_HOME/GEM_PATH, BUNDLE_* and bundle this spec runs with never reach the entry; a spec passes its own
+    allow(RubyRaider::Schedules::Schedule).to receive_messages(captured_gem_env: gem_env, captured_bundle_env: bundle_env, bundle_path: bundle)
     project = RubyRaider::Schedules::Project.new(File.realpath(dir))
     RubyRaider::Schedules::Schedule.build(project: project, name: 'report', every: 'day', at: '08:00', now: now, **options)
   end
@@ -409,6 +409,73 @@ RSpec.describe RubyRaider::Schedules::Os::TaskScheduler do # rubocop:disable RSp
 
       expect(split_arguments(field(scheduler.task_xml(item), 'Task/Actions/Exec/Arguments'))).to eq(item.argv.drop(1))
       expect(item.project_root).to end_with('/100% sure')
+    end
+  end
+
+  describe 'with Bundler settings captured at add' do
+    # Spaces, both quotes, &, <, >, a lone %, $ and a backslash; no glob character
+    let(:awkward) { %q(/b/it's "q" & <x> 50% $HOME $(id) \ ;end) }
+    let(:settings) { { 'BUNDLE_PATH' => awkward, 'BUNDLE_APP_CONFIG' => '/my cfg/.bundle', 'BUNDLE_WITHOUT' => 'development:ci' } }
+
+    def arguments(item) = field(scheduler.task_xml(item), 'Task/Actions/Exec/Arguments')
+
+    it 'passes them to the fixed ruby.exe prelude ahead of bundle, still with no environment, cmd or powershell' do
+      item = schedule(bundle_env: settings)
+      text = scheduler.task_xml(item).gsub(tmp, '')
+      pairs = settings.map { |key, value| "#{key}=#{value}" }
+
+      expect(field(text, 'Task/Actions/Exec/Command')).to eq(item.ruby)
+      expect(ruby_split_arguments(arguments(item))).to eq(['-e', described_class::PRELUDE, '--', '3', *pairs, *item.argv.drop(1)])
+      expect(text).not_to include('<Environment', 'cmd', 'powershell')
+    end
+
+    it 'runs bundle with only the arguments it ran before when none was captured' do
+      item = schedule
+
+      expect(ruby_split_arguments(arguments(item))).to eq(item.argv.drop(1))
+      expect(scheduler.task_xml(item)).not_to include('BUNDLE', 'ARGV')
+    end
+
+    it 'writes an awkward value through CRT quoting and XML escaping, and ruby.exe gives it back exactly' do
+      line = arguments(schedule(bundle_env: { 'BUNDLE_PATH' => awkward }))
+
+      expect(ruby_split_arguments(line)[4]).to eq("BUNDLE_PATH=#{awkward}")
+      expect(split_arguments(line)[4]).to eq("BUNDLE_PATH=#{awkward}")
+    end
+
+    it 'quotes the prelude in single quotes, where nothing in it is special and nothing globs' do
+      expect(arguments(schedule(bundle_env: settings))).to start_with("-e '#{described_class::PRELUDE}' -- 3 ")
+      expect(described_class::PRELUDE).not_to include("'", '%')
+    end
+
+    it 'sets the values, then runs bundle with the rest, when ruby runs the prelude' do
+      script = 'print ENV.values_at("BUNDLE_PATH", "BUNDLE_WITHOUT").join("|"), "|", ARGV.join("|")'
+      file = File.join(tmp, 'fake_bundle')
+      File.write(file, script)
+      argv = ['--', '2', "BUNDLE_PATH=#{awkward}", 'BUNDLE_WITHOUT=a=b', file, 'exec', '-x']
+      output = IO.popen([{ 'BUNDLE_PATH' => nil, 'BUNDLE_WITHOUT' => nil }, RbConfig.ruby, '-e', described_class::PRELUDE, *argv], &:read)
+
+      expect(output).to eq("#{awkward}|a=b|exec|-x")
+    end
+
+    it 'refuses a %NAME% Task Scheduler would expand before any schtasks call' do
+      item = schedule(bundle_env: { 'BUNDLE_PATH' => '%USERPROFILE%\\gems' })
+
+      expect { scheduler.install(item) }.to raise_error(RubyRaider::Schedules::Error, /would expand %USERPROFILE%/)
+      expect(runner.calls).to be_empty
+    end
+
+    it "refuses a value with both ' and a glob character before any schtasks call" do
+      expect { scheduler.install(schedule(bundle_env: { 'BUNDLE_PATH' => "/b/it's/*" })) }.to raise_error(RubyRaider::Schedules::Error, /ruby\.exe/)
+      expect(runner.calls).to be_empty
+    end
+
+    ["a\nb", "a\0b", "a\rb"].each do |value|
+      it "refuses #{value.inspect} with a clear message and registers nothing" do
+        expect { scheduler.install(schedule(bundle_env: { 'BUNDLE_PATH' => value })) }
+          .to raise_error(RubyRaider::Schedules::Error, /Can not schedule with BUNDLE_PATH=.*no newline or other control character/)
+        expect(runner.calls).to be_empty
+      end
     end
   end
 

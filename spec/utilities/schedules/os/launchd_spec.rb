@@ -40,10 +40,10 @@ RSpec.describe RubyRaider::Schedules::Os::Launchd do # rubocop:disable RSpec/Fil
   let(:now) { Time.utc(2026, 11, 9, 10, 0, 0) }
   let(:agents) { File.join(home, 'Library', 'LaunchAgents') }
 
-  def schedule(dir: project_dir, gem_env: {}, bundle: '/opt/ruby/bin/bundle', **options)
+  def schedule(dir: project_dir, gem_env: {}, bundle_env: {}, bundle: '/opt/ruby/bin/bundle', **options)
     FileUtils.mkdir_p(dir)
-    # Hermetic: the GEM_HOME/GEM_PATH and bundle this spec runs with never reach the entry; a spec passes its own
-    allow(RubyRaider::Schedules::Schedule).to receive_messages(captured_gem_env: gem_env, bundle_path: bundle)
+    # Hermetic: the GEM_HOME/GEM_PATH, BUNDLE_* and bundle this spec runs with never reach the entry; a spec passes its own
+    allow(RubyRaider::Schedules::Schedule).to receive_messages(captured_gem_env: gem_env, captured_bundle_env: bundle_env, bundle_path: bundle)
     project = RubyRaider::Schedules::Project.new(File.realpath(dir))
     RubyRaider::Schedules::Schedule.build(project: project, name: 'report', every: 'day', at: '08:00', now: now, **options)
   end
@@ -167,6 +167,48 @@ RSpec.describe RubyRaider::Schedules::Os::Launchd do # rubocop:disable RSpec/Fil
         expect(text).not_to include('</string> ', "'; rm", '" \\')
         expect(text.scan(/&(?!amp;|lt;|gt;|quot;|apos;)/)).to be_empty
         expect(text).to include('&lt;/string&gt;', '&apos;; rm -rf ~; &apos;', '&quot; \\ &amp;', '$(id)', '%h')
+      end
+    end
+  end
+
+  describe 'with Bundler settings captured at add' do
+    # Spaces, both quotes, &, <, >, %, $ and a backslash
+    let(:awkward) { %q(/b/it's "q" & <x> 50% $HOME $(id) \ ;end) }
+    let(:settings) { { 'BUNDLE_PATH' => awkward, 'BUNDLE_APP_CONFIG' => '/my cfg/.bundle', 'BUNDLE_WITHOUT' => 'development:ci' } }
+
+    it 'sets them in the environment after GEM_HOME' do
+      item = schedule(gem_env: { 'GEM_HOME' => '/g' }, bundle_env: settings)
+
+      expect(parsed(launchd.plist(item))['EnvironmentVariables']).to eq({ 'PATH' => item.env['PATH'], 'LANG' => 'en_US.UTF-8', 'GEM_HOME' => '/g' }.merge(settings))
+    end
+
+    it 'writes no Bundler setting when none was captured' do
+      text = launchd.plist(schedule)
+
+      expect(parsed(text)['EnvironmentVariables'].keys).to eq(%w[PATH LANG])
+      expect(text).not_to include('BUNDLE')
+    end
+
+    it 'writes an awkward value only in escaped form and gives it back exactly' do
+      text = launchd.plist(schedule(bundle_env: { 'BUNDLE_PATH' => awkward }))
+
+      expect(parsed(text)['EnvironmentVariables']['BUNDLE_PATH']).to eq(awkward)
+      expect(text).to include('<string>/b/it&apos;s &quot;q&quot; &amp; &lt;x&gt; 50% $HOME $(id) \ ;end</string>')
+      expect(text.scan(/&(?!amp;|lt;|gt;|quot;|apos;)/)).to be_empty
+    end
+
+    it 'passes the real plutil -lint with an awkward value', if: File.executable?('/usr/bin/plutil') do
+      path = File.join(tmp, 'check.plist')
+      File.write(path, launchd.plist(schedule(bundle_env: settings)))
+
+      expect(system('/usr/bin/plutil', '-lint', '-s', path)).to be(true)
+    end
+
+    ["a\nb", "a\0b", "a\rb"].each do |value|
+      it "refuses #{value.inspect} with a clear message and writes nothing" do
+        expect { launchd.install(schedule(bundle_env: { 'BUNDLE_PATH' => value })) }
+          .to raise_error(RubyRaider::Schedules::Error, /Can not schedule with BUNDLE_PATH=.*no newline or other control character/)
+        expect([runner.calls, Dir.exist?(agents)]).to eq([[], false])
       end
     end
   end

@@ -7,9 +7,9 @@ require_relative 'kind'
 module RubyRaider
   module Schedules
     # What every schedule shares, tests or 4.1: the rule (every/at/on), retries and notify, and what the OS
-    # entry runs (absolute ruby and bundle, GEM_HOME/GEM_PATH captured when it was scheduled). A subclass
-    # names its Kind (self.kind), checks its own name and fields in its initialize, and freezes.
-    # :reek:TooManyConstants { max_constants: 7 } -- the rule vocabulary and the OS entry parts
+    # entry runs (absolute ruby and bundle, GEM_HOME/GEM_PATH and the BUNDLE_ENV values captured when it was
+    # scheduled). A subclass names its Kind (self.kind), checks its own name and fields in its initialize, and freezes.
+    # :reek:TooManyConstants { max_constants: 8 } -- the rule vocabulary and the OS entry parts
     class Rule
       EVERY = %w[hour day weekday week].freeze
       DAYS = Schedules::DAYS
@@ -17,9 +17,13 @@ module RubyRaider
       CLOCK = /\A([01]\d|2[0-3]):([0-5]\d)\z/
       MINUTE = /\A(?:[01]\d|2[0-3])?:([0-5]\d)\z/
       GEM_ENV = %w[GEM_HOME GEM_PATH].freeze
+      # The Bundler settings a shell can hold that decide where `bundle exec` looks for the project's gems:
+      # without them a scheduled run can't find a bundle installed with them. BUNDLE_GEMFILE is left out:
+      # the entry runs in the project, and the run pins the project's Gemfile (RunWrapper#env).
+      BUNDLE_ENV = %w[BUNDLE_PATH BUNDLE_APP_CONFIG BUNDLE_WITHOUT].freeze
       SYSTEM_PATH = %w[/usr/bin /bin].freeze
 
-      attr_reader :name, :every, :at, :on, :retries, :notify, :os_id, :ruby, :bundle, :gem_env, :project_root, :created_at
+      attr_reader :name, :every, :at, :on, :retries, :notify, :os_id, :ruby, :bundle, :gem_env, :bundle_env, :project_root, :created_at
 
       # The Kind of the subclass's schedules
       def self.kind = raise(NotImplementedError, "#{self} must name its Kind")
@@ -40,13 +44,19 @@ module RubyRaider
       end
 
       # The GEM_HOME and GEM_PATH raider started with (before bundle exec changed them), only when set
-      def self.captured_gem_env
+      def self.captured_gem_env = captured(GEM_ENV)
+
+      # The BUNDLE_ENV values raider started with (before bundle exec changed them), only when set
+      def self.captured_bundle_env = captured(BUNDLE_ENV)
+
+      def self.captured(keys)
         env = defined?(Bundler) ? Bundler.original_env : ENV
-        GEM_ENV.each_with_object({}) do |key, captured|
+        keys.each_with_object({}) do |key, captured|
           value = env[key]
           captured[key] = value if value.is_a?(String) && !value.empty?
         end
       end
+      private_class_method :captured
 
       def kind = self.class.kind
 
@@ -67,7 +77,7 @@ module RubyRaider
 
       def env
         path = [File.dirname(ruby), File.dirname(bundle), *SYSTEM_PATH].uniq.join(File::PATH_SEPARATOR)
-        { 'PATH' => path, 'LANG' => 'en_US.UTF-8' }.merge(gem_env)
+        { 'PATH' => path, 'LANG' => 'en_US.UTF-8' }.merge(gem_env, bundle_env)
       end
 
       def working_directory = project_root
@@ -150,6 +160,22 @@ module RubyRaider
         raise Error, 'Invalid gem_env: use a mapping of GEM_HOME and GEM_PATH' unless gem_env.is_a?(Hash) && (gem_env.keys - GEM_ENV).empty?
 
         gem_env.to_h { |key, value| [key.dup.freeze, checked_text(key, value)] }.freeze
+      end
+
+      # A value with a newline, NUL or other control character can't be written safely into a plist, unit
+      # file, crontab line or task: refused, naming the variable, rather than written
+      def checked_bundle_env(bundle_env)
+        bundle_env ||= {}
+        raise Error, "Invalid bundle_env: use a mapping of #{BUNDLE_ENV.join(', ')}" unless bundle_env.is_a?(Hash) && (bundle_env.keys - BUNDLE_ENV).empty?
+
+        bundle_env.to_h { |key, value| [key.dup.freeze, checked_setting(key, value)] }.freeze
+      end
+
+      def checked_setting(key, value)
+        return value.dup.freeze if value.is_a?(String) && value.valid_encoding? && !value.empty? && !value.match?(/[[:cntrl:]]/)
+
+        raise Error, "Can not schedule with #{key}=#{Schedules.printable(value.inspect)}: a scheduled run can only carry a non-empty value " \
+                     "with no newline or other control character. Set #{key} in the project's .bundle/config instead, or fix it and try again"
       end
 
       def checked_text(label, text)
