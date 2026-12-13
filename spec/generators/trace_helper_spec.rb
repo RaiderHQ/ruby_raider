@@ -9,6 +9,7 @@ require 'zip'
 require_relative '../../lib/generators/helper_generator'
 require_relative '../../lib/ruby_raider/runtime'
 require_relative '../integration/trace_format_checker'
+require_relative 'support/selenium_logger_isolation'
 
 $LOAD_PATH.unshift(File.expand_path('fixtures/video_helper_stubs', __dir__))
 require 'selenium-webdriver'
@@ -59,6 +60,8 @@ end
 # driver double. The zips it writes are read back with rubyzip.
 # rubocop:disable RSpec/MultipleMemoizedHelpers, RSpec/VerifiedDoubles, RSpec/ExpectOutput, RSpec/MultipleExpectations, RSpec/ExampleLength
 describe 'Generated TraceHelper' do
+  include SeleniumLoggerIsolation
+
   let(:template) { File.expand_path('../../lib/generators/templates/helpers/trace_helper.tt', __dir__) }
   let(:project_dir) { Dir.mktmpdir('trace-helper-project') }
   let(:trace_config) { { 'enabled' => true, 'max_steps' => 200, 'max_mb' => 20 } }
@@ -1238,6 +1241,13 @@ describe 'Generated TraceHelper' do
         expect(TraceHelper.listener).to be_nil
       end
     end
+  end
+
+  # selenium-webdriver 4.55 deprecates Driver#bidi and warns on every call; the helper reaches BiDi through it.
+  it 'keeps the Driver#bidi deprecation out of the Selenium log' do
+    render_and_load
+    expect(deprecation_output('Driver#bidi', :driver_bidi)).to be_empty
+    expect(deprecation_output('Something else', :something_else)).to include('Something else')
   end
 
   # The rendered driver_helper.rb with its fan-out listener and BiDi option, loaded next to
