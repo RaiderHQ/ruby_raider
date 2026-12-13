@@ -22,4 +22,15 @@ class Scaffolding < Thor::Group
   def project_config: () -> Hash[String, untyped]
   def selenium?: () -> bool
   def default_path: (String standard_path, String file_type) -> String
+  def abstract_require: (String kind) -> String
+  def page_require: () -> String
+
+  private
+
+  @output_file: String
+
+  def write_template: (String source, String destination) -> void
+  def project_root: () -> String
+  def relative_require: (String project_file) -> String?
+  def real_path: (String path) -> Pathname
 end

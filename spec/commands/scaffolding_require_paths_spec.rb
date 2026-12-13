@@ -94,6 +94,17 @@ RSpec.describe 'Scaffolded require_relative paths' do
       expect(load_and_report(file, 'LolPage')).to eq('Page')
     end
 
+    it 'resolves an absolute --path given through a symlink to the project' do
+      link = File.join(Dir.mktmpdir, 'link')
+      File.symlink(project, link)
+      generate(:page, 'lol', File.join(link, 'models/deep'))
+      file = 'models/deep/lol_page.rb'
+      expect(require_line(file)).to eq("require_relative '../../page_objects/abstract/page'")
+      expect(load_and_report(file, 'LolPage')).to eq('Page')
+    ensure
+      FileUtils.rm_rf(File.dirname(link))
+    end
+
     it 'keeps the conventional line when the project has no abstract page' do
       FileUtils.rm_f('page_objects/abstract/page.rb')
       generate(:page, 'lol', 'models')

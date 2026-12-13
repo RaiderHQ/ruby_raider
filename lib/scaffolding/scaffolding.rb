@@ -111,10 +111,18 @@ class Scaffolding < Thor::Group
   end
 
   def relative_require(project_file)
-    target = Pathname.new(File.expand_path(project_file, project_root))
-    from = Pathname.new(File.dirname(File.expand_path(@output_file, project_root)))
+    target = real_path(File.expand_path(project_file, project_root))
+    from = real_path(File.dirname(File.expand_path(@output_file, project_root)))
     target.relative_path_from(from).to_s
-  rescue ArgumentError
+  rescue ArgumentError, SystemCallError
     nil
+  end
+
+  # Resolves links in the part of the path that exists, so /tmp and /private/tmp
+  # (or any symlinked folder) give the same relative path require_relative sees.
+  def real_path(path)
+    existing = Pathname.new(path)
+    existing = existing.parent until existing.exist? || existing.root?
+    existing.realpath.join(Pathname.new(path).relative_path_from(existing))
   end
 end
