@@ -1,5 +1,7 @@
 # Type definitions for Scaffolding
 class Scaffolding < Thor::Group
+  UNSAFE_IN_LITERAL: Regexp
+
   include Thor::Actions
 
   def self.source_root: () -> String
@@ -27,10 +29,11 @@ class Scaffolding < Thor::Group
 
   private
 
-  attr_accessor output_file: String
+  attr_accessor output_file: String?
 
   def write_template: (String source, String destination) -> void
   def project_root: () -> String
+  def page_candidates: () -> Array[String]
   def relative_require: (String project_file) -> String?
   def real_path: (String path) -> Pathname
 end

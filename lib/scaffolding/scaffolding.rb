@@ -9,6 +9,8 @@ require_relative 'project_detector'
 class Scaffolding < Thor::Group
   include Thor::Actions
 
+  UNSAFE_IN_LITERAL = /['\\[:cntrl:]]/
+
   argument :name, optional: true
   argument :path, optional: true
 
@@ -91,11 +93,12 @@ class Scaffolding < Thor::Group
     relative_require(project_file) || "../abstract/#{kind}"
   end
 
-  # require_relative argument from the spec being generated to the page that
-  # `raider g page NAME` writes (honouring page_path in config/config.yml).
+  # require_relative argument from the spec being generated to its page: the first of
+  # <page_path>/NAME_page (page_path from config/config.yml) and page_objects/pages/NAME
+  # that exists, else where `raider g page NAME` would write it.
   def page_require
-    page_path = project_config['page_path']
-    page_file = page_path ? "#{page_path}/#{normalized_name}_page" : "page_objects/pages/#{normalized_name}"
+    candidates = page_candidates
+    page_file = candidates.find { |file| File.file?(File.join(project_root, "#{file}.rb")) } || candidates.first
     relative_require(page_file) || "../page_objects/pages/#{normalized_name}"
   end
 
@@ -112,10 +115,19 @@ class Scaffolding < Thor::Group
     File.expand_path(destination_root)
   end
 
+  def page_candidates
+    default = "page_objects/pages/#{normalized_name}"
+    page_path = project_config['page_path']
+    page_path ? ["#{page_path}/#{normalized_name}_page", default] : [default]
+  end
+
+  # nil when the path cannot be computed or could not sit safely inside the
+  # single-quoted literal the templates write, so callers keep the old line.
   def relative_require(project_file)
     target = real_path(File.expand_path(project_file, project_root))
-    from = real_path(File.dirname(File.expand_path(output_file, project_root)))
-    target.relative_path_from(from).to_s
+    from = real_path(File.dirname(File.expand_path(output_file.to_s, project_root)))
+    relative = target.relative_path_from(from).to_s
+    relative unless relative.match?(UNSAFE_IN_LITERAL)
   rescue ArgumentError, SystemCallError
     nil
   end
