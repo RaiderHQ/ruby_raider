@@ -174,7 +174,7 @@ RSpec.describe RubyRaider::Schedules::Os::Launchd do # rubocop:disable RSpec/Fil
   describe 'with Bundler settings captured at add' do
     # Spaces, both quotes, &, <, >, %, $ and a backslash
     let(:awkward) { %q(/b/it's "q" & <x> 50% $HOME $(id) \ ;end) }
-    let(:settings) { { 'BUNDLE_PATH' => awkward, 'BUNDLE_APP_CONFIG' => '/my cfg/.bundle', 'BUNDLE_WITHOUT' => 'development:ci' } }
+    let(:settings) { { 'BUNDLE_PATH' => awkward, 'BUNDLE_WITHOUT' => 'development:ci' } }
 
     it 'sets them in the environment after GEM_HOME' do
       item = schedule(gem_env: { 'GEM_HOME' => '/g' }, bundle_env: settings)
@@ -204,10 +204,27 @@ RSpec.describe RubyRaider::Schedules::Os::Launchd do # rubocop:disable RSpec/Fil
       expect(system('/usr/bin/plutil', '-lint', '-s', path)).to be(true)
     end
 
-    ["a\nb", "a\0b", "a\rb"].each do |value|
+    # One awkward character at a time, and a %...% split across two values
+    {
+      'a trailing backslash' => { 'BUNDLE_PATH' => 'C:\gems\\' },
+      'a backtick' => { 'BUNDLE_PATH' => '/b/`id`' },
+      'a caret' => { 'BUNDLE_PATH' => '/b/^x^' },
+      'a bang' => { 'BUNDLE_PATH' => '/b/!x!' },
+      'a leading dash' => { 'BUNDLE_PATH' => '-x', 'BUNDLE_WITHOUT' => '--y' },
+      'a double percent' => { 'BUNDLE_PATH' => '/b/%%x%%' },
+      'a percent pair split across two values' => { 'BUNDLE_PATH' => '/b/%HOME', 'BUNDLE_WITHOUT' => 'x%' }
+    }.each do |what, values|
+      it "gives back a value with #{what} exactly" do
+        text = launchd.plist(schedule(bundle_env: values))
+
+        expect(parsed(text)['EnvironmentVariables'].slice(*values.keys)).to eq(values)
+      end
+    end
+
+    ["a\nb", "a\0b", "a\rb", "a\u2028b", "a\u2029b", "a\u0085b"].each do |value|
       it "refuses #{value.inspect} with a clear message and writes nothing" do
         expect { launchd.install(schedule(bundle_env: { 'BUNDLE_PATH' => value })) }
-          .to raise_error(RubyRaider::Schedules::Error, /Can not schedule with BUNDLE_PATH=.*no newline or other control character/)
+          .to raise_error(RubyRaider::Schedules::Error, /Can not schedule with BUNDLE_PATH=.*no newline, line separator or other control character/)
         expect([runner.calls, Dir.exist?(agents)]).to eq([[], false])
       end
     end

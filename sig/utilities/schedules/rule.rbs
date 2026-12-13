@@ -26,6 +26,7 @@ module RubyRaider
       MINUTE: Regexp
       GEM_ENV: Array[String]
       BUNDLE_ENV: Array[String]
+      UNSAFE_SETTING: Regexp
       SYSTEM_PATH: Array[String]
 
       attr_reader name: String

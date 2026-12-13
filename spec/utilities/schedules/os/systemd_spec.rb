@@ -165,14 +165,14 @@ RSpec.describe RubyRaider::Schedules::Os::Systemd do # rubocop:disable RSpec/Fil
   describe 'with Bundler settings captured at add' do
     # Spaces, both quotes, &, <, >, %, $ and a backslash
     let(:awkward) { %q(/b/it's "q" & <x> 50% $HOME $(id) \ ;end) }
-    let(:settings) { { 'BUNDLE_PATH' => awkward, 'BUNDLE_APP_CONFIG' => '/my cfg/.bundle', 'BUNDLE_WITHOUT' => 'development:ci' } }
+    let(:settings) { { 'BUNDLE_PATH' => awkward, 'BUNDLE_WITHOUT' => 'development:ci' } }
 
     def environment(text) = value_of(text, 'Environment').flat_map { |value| systemd_words(value, dollars: false) }
 
     it 'sets them in the environment after GEM_HOME, one Environment= each' do
       item = schedule(gem_env: { 'GEM_HOME' => '/g' }, bundle_env: settings)
 
-      expect(environment(systemd.service(item)).last(4)).to eq(['GEM_HOME=/g', *settings.map { |key, value| "#{key}=#{value}" }])
+      expect(environment(systemd.service(item)).last(3)).to eq(['GEM_HOME=/g', *settings.map { |key, value| "#{key}=#{value}" }])
     end
 
     it 'writes no Bundler setting when none was captured' do
@@ -189,10 +189,28 @@ RSpec.describe RubyRaider::Schedules::Os::Systemd do # rubocop:disable RSpec/Fil
       expect(text).to include(%q(Environment="BUNDLE_PATH=/b/it's \"q\" & <x> 50%% $HOME $(id) \\\\ ;end"))
     end
 
-    ["a\nb", "a\0b", "a\rb"].each do |value|
+    # One awkward character at a time, and a %...% split across two values
+    {
+      'a trailing backslash' => { 'BUNDLE_PATH' => 'C:\gems\\' },
+      'a backtick' => { 'BUNDLE_PATH' => '/b/`id`' },
+      'a caret' => { 'BUNDLE_PATH' => '/b/^x^' },
+      'a bang' => { 'BUNDLE_PATH' => '/b/!x!' },
+      'a leading dash' => { 'BUNDLE_PATH' => '-x', 'BUNDLE_WITHOUT' => '--y' },
+      'a double percent' => { 'BUNDLE_PATH' => '/b/%%x%%' },
+      'a percent pair split across two values' => { 'BUNDLE_PATH' => '/b/%HOME', 'BUNDLE_WITHOUT' => 'x%' }
+    }.each do |what, values|
+      it "gives back a value with #{what} exactly" do
+        text = systemd.service(schedule(bundle_env: values))
+
+        expect(environment(text).last(values.size)).to eq(values.map { |key, value| "#{key}=#{value}" })
+        expect(text.scan(/(?<!%)%(?!%)/)).to be_empty
+      end
+    end
+
+    ["a\nb", "a\0b", "a\rb", "a\u2028b", "a\u2029b", "a\u0085b"].each do |value|
       it "refuses #{value.inspect} with a clear message and writes nothing" do
         expect { systemd.install(schedule(bundle_env: { 'BUNDLE_PATH' => value })) }
-          .to raise_error(RubyRaider::Schedules::Error, /Can not schedule with BUNDLE_PATH=.*no newline or other control character/)
+          .to raise_error(RubyRaider::Schedules::Error, /Can not schedule with BUNDLE_PATH=.*no newline, line separator or other control character/)
         expect([runner.calls, Dir.exist?(units)]).to eq([[], false])
       end
     end

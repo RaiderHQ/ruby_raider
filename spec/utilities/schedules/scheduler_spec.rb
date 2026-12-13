@@ -361,6 +361,14 @@ RSpec.describe RubyRaider::Schedules::Scheduler do # rubocop:disable RSpec/FileP
       )
     end
 
+    it 'lists the others when one entry carries a Bundler setting that is not on the list, and shows that one as unlisted' do
+      %w[first bad last].each { |name| add(name) }
+      edit_yml { |entries| entries.find { |entry| entry['name'] == 'bad' }['bundle_env'] = { 'BUNDLE_APP_CONFIG' => '/shared/cfg' } }
+
+      expect(listed['schedules'].to_h { |row| [row['name'], row['os_state']] })
+        .to eq('first' => 'ok', 'last' => 'ok', 'bad' => 'missing from schedules.yml')
+    end
+
     it 'gives each os_state, the file check before asking the OS' do
       %w[ok gone ruby file unknown].each { |name| add(name, files: %w[spec/a_spec.rb spec/b_spec.rb]) }
       adapter.installed.delete(RubyRaider::Schedules::Schedule.os_id_for(dir, 'gone'))

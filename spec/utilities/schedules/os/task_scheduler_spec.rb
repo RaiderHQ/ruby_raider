@@ -415,7 +415,7 @@ RSpec.describe RubyRaider::Schedules::Os::TaskScheduler do # rubocop:disable RSp
   describe 'with Bundler settings captured at add' do
     # Spaces, both quotes, &, <, >, a lone %, $ and a backslash; no glob character
     let(:awkward) { %q(/b/it's "q" & <x> 50% $HOME $(id) \ ;end) }
-    let(:settings) { { 'BUNDLE_PATH' => awkward, 'BUNDLE_APP_CONFIG' => '/my cfg/.bundle', 'BUNDLE_WITHOUT' => 'development:ci' } }
+    let(:settings) { { 'BUNDLE_PATH' => awkward, 'BUNDLE_WITHOUT' => 'development:ci' } }
 
     def arguments(item) = field(scheduler.task_xml(item), 'Task/Actions/Exec/Arguments')
 
@@ -425,7 +425,7 @@ RSpec.describe RubyRaider::Schedules::Os::TaskScheduler do # rubocop:disable RSp
       pairs = settings.map { |key, value| "#{key}=#{value}" }
 
       expect(field(text, 'Task/Actions/Exec/Command')).to eq(item.ruby)
-      expect(ruby_split_arguments(arguments(item))).to eq(['-e', described_class::PRELUDE, '--', '3', *pairs, *item.argv.drop(1)])
+      expect(ruby_split_arguments(arguments(item))).to eq(['-e', described_class::PRELUDE, '--', '2', *pairs, *item.argv.drop(1)])
       expect(text).not_to include('<Environment', 'cmd', 'powershell')
     end
 
@@ -444,7 +444,7 @@ RSpec.describe RubyRaider::Schedules::Os::TaskScheduler do # rubocop:disable RSp
     end
 
     it 'quotes the prelude in single quotes, where nothing in it is special and nothing globs' do
-      expect(arguments(schedule(bundle_env: settings))).to start_with("-e '#{described_class::PRELUDE}' -- 3 ")
+      expect(arguments(schedule(bundle_env: settings))).to start_with("-e '#{described_class::PRELUDE}' -- 2 ")
       expect(described_class::PRELUDE).not_to include("'", '%')
     end
 
@@ -470,10 +470,40 @@ RSpec.describe RubyRaider::Schedules::Os::TaskScheduler do # rubocop:disable RSp
       expect(runner.calls).to be_empty
     end
 
-    ["a\nb", "a\0b", "a\rb"].each do |value|
+    # One awkward character at a time (a %...% split across two values is refused below)
+    {
+      'a trailing backslash' => { 'BUNDLE_PATH' => 'C:\gems\\' },
+      'a backtick' => { 'BUNDLE_PATH' => '/b/`id`' },
+      'a caret' => { 'BUNDLE_PATH' => '/b/^x^' },
+      'a bang' => { 'BUNDLE_PATH' => '/b/!x!' },
+      'a leading dash' => { 'BUNDLE_PATH' => '-x', 'BUNDLE_WITHOUT' => '--y' },
+      'a double percent' => { 'BUNDLE_PATH' => '/b/50%%' }
+    }.each do |what, values|
+      it "gives back a value with #{what} exactly" do
+        line = arguments(schedule(bundle_env: values))
+        pairs = values.map { |key, value| "#{key}=#{value}" }
+
+        expect(ruby_split_arguments(line)[4, pairs.size]).to eq(pairs)
+        expect(split_arguments(line)[4, pairs.size]).to eq(pairs)
+      end
+    end
+
+    it 'refuses a %...% formed across two values in the joined Arguments' do
+      item = schedule(bundle_env: { 'BUNDLE_PATH' => '/b/%HOME', 'BUNDLE_WITHOUT' => 'x%' })
+
+      expect { scheduler.install(item) }.to raise_error(RubyRaider::Schedules::Error, /would expand %HOME BUNDLE_WITHOUT=x%/)
+      expect(runner.calls).to be_empty
+    end
+
+    it 'refuses a %...% between two double percents' do
+      expect { scheduler.install(schedule(bundle_env: { 'BUNDLE_PATH' => '/b/%%x%%' })) }.to raise_error(RubyRaider::Schedules::Error, /would expand %x%/)
+      expect(runner.calls).to be_empty
+    end
+
+    ["a\nb", "a\0b", "a\rb", "a\u2028b", "a\u2029b", "a\u0085b"].each do |value|
       it "refuses #{value.inspect} with a clear message and registers nothing" do
         expect { scheduler.install(schedule(bundle_env: { 'BUNDLE_PATH' => value })) }
-          .to raise_error(RubyRaider::Schedules::Error, /Can not schedule with BUNDLE_PATH=.*no newline or other control character/)
+          .to raise_error(RubyRaider::Schedules::Error, /Can not schedule with BUNDLE_PATH=.*no newline, line separator or other control character/)
         expect(runner.calls).to be_empty
       end
     end

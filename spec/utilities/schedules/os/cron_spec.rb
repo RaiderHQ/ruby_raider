@@ -142,14 +142,14 @@ RSpec.describe RubyRaider::Schedules::Os::Cron do # rubocop:disable RSpec/FilePa
   describe 'with Bundler settings captured at add' do
     # Spaces, both quotes, &, <, >, %, $ and a backslash
     let(:awkward) { %q(/b/it's "q" & <x> 50% $HOME $(id) \ ;end) }
-    let(:settings) { { 'BUNDLE_PATH' => awkward, 'BUNDLE_APP_CONFIG' => '/my cfg/.bundle', 'BUNDLE_WITHOUT' => 'development:ci' } }
+    let(:settings) { { 'BUNDLE_PATH' => awkward, 'BUNDLE_WITHOUT' => 'development:ci' } }
 
     it 'sets them as env words after GEM_HOME, before ruby' do
       item = schedule(gem_env: { 'GEM_HOME' => '/g' }, bundle_env: settings)
       words = fields_and_words(cron.line(item)).last
 
       expect(words).to eq(expected_words(item))
-      expect(words[words.index('/usr/bin/env') + 1, 7]).to eq([*item.env.map { |key, value| "#{key}=#{value}" }, item.ruby])
+      expect(words[words.index('/usr/bin/env') + 1, 6]).to eq([*item.env.map { |key, value| "#{key}=#{value}" }, item.ruby])
       expect(words).to include(*settings.map { |key, value| "#{key}=#{value}" })
     end
 
@@ -172,10 +172,29 @@ RSpec.describe RubyRaider::Schedules::Os::Cron do # rubocop:disable RSpec/FilePa
       expect(runner.calls).to be_empty
     end
 
-    ["a\nb", "a\0b", "a\rb"].each do |value|
+    # One awkward character at a time, and a %...% split across two values
+    {
+      'a trailing backslash' => { 'BUNDLE_PATH' => 'C:\gems\\' },
+      'a backtick' => { 'BUNDLE_PATH' => '/b/`id`' },
+      'a caret' => { 'BUNDLE_PATH' => '/b/^x^' },
+      'a bang' => { 'BUNDLE_PATH' => '/b/!x!' },
+      'a leading dash' => { 'BUNDLE_PATH' => '-x', 'BUNDLE_WITHOUT' => '--y' },
+      'a double percent' => { 'BUNDLE_PATH' => '/b/%%x%%' },
+      'a percent pair split across two values' => { 'BUNDLE_PATH' => '/b/%HOME', 'BUNDLE_WITHOUT' => 'x%' }
+    }.each do |what, values|
+      it "gives back a value with #{what} exactly" do
+        item = schedule(bundle_env: values)
+        words = fields_and_words(cron.line(item)).last
+
+        expect(words).to eq(expected_words(item))
+        expect(words).to include(*values.map { |key, value| "#{key}=#{value}" })
+      end
+    end
+
+    ["a\nb", "a\0b", "a\rb", "a\u2028b", "a\u2029b", "a\u0085b"].each do |value|
       it "refuses #{value.inspect} with a clear message and writes nothing" do
         expect { cron.install(schedule(bundle_env: { 'BUNDLE_PATH' => value })) }
-          .to raise_error(RubyRaider::Schedules::Error, /Can not schedule with BUNDLE_PATH=.*no newline or other control character/)
+          .to raise_error(RubyRaider::Schedules::Error, /Can not schedule with BUNDLE_PATH=.*no newline, line separator or other control character/)
         expect(runner.calls).to be_empty
       end
     end

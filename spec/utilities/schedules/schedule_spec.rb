@@ -79,7 +79,7 @@ RSpec.describe RubyRaider::Schedules::Schedule do # rubocop:disable RSpec/FilePa
   end
 
   describe 'Bundler settings' do
-    let(:settings) { { 'BUNDLE_PATH' => 'vendor/my gems', 'BUNDLE_APP_CONFIG' => '/cfg', 'BUNDLE_WITHOUT' => 'development:ci' } }
+    let(:settings) { { 'BUNDLE_PATH' => 'vendor/my gems', 'BUNDLE_WITHOUT' => 'development:ci' } }
 
     def with_settings(bundle_env) = described_class.from_h(build.to_h.merge('bundle_env' => bundle_env), dir, host_os: mac)
 
@@ -90,9 +90,9 @@ RSpec.describe RubyRaider::Schedules::Schedule do # rubocop:disable RSpec/FilePa
       e.message
     end
 
-    it 'captures only BUNDLE_PATH, BUNDLE_APP_CONFIG and BUNDLE_WITHOUT, when set, from the env raider started with' do
+    it 'captures only BUNDLE_PATH and BUNDLE_WITHOUT, when set, from the env raider started with' do
       allow(described_class).to receive(:captured_bundle_env).and_call_original
-      original = settings.merge('BUNDLE_WITHOUT' => '', 'BUNDLE_GEMFILE' => '/other/Gemfile', 'BUNDLE_FROZEN' => 'true', 'PATH' => '/bin')
+      original = settings.merge('BUNDLE_WITHOUT' => '', 'BUNDLE_GEMFILE' => '/other/Gemfile', 'BUNDLE_APP_CONFIG' => '/cfg', 'BUNDLE_FROZEN' => 'true', 'PATH' => '/bin')
       allow(Bundler).to receive(:original_env).and_return(original)
 
       expect(build.bundle_env).to eq(settings.except('BUNDLE_WITHOUT'))
@@ -101,7 +101,7 @@ RSpec.describe RubyRaider::Schedules::Schedule do # rubocop:disable RSpec/FilePa
     it 'sets them in the OS entry env after the rest' do
       allow(described_class).to receive(:captured_bundle_env).and_return(settings)
 
-      expect(build.env.to_a.last(3)).to eq(settings.to_a)
+      expect(build.env.to_a.last(2)).to eq(settings.to_a)
     end
 
     it 'keeps them in the entry, after gem_env, and reads them back' do
@@ -117,15 +117,33 @@ RSpec.describe RubyRaider::Schedules::Schedule do # rubocop:disable RSpec/FilePa
       expect([build.env.keys, described_class.from_h(build.to_h, dir, host_os: mac).bundle_env]).to eq([%w[PATH LANG], {}])
     end
 
-    it 'refuses a variable that is not on the list' do
-      expect { with_settings('BUNDLE_GEMFILE' => '/other/Gemfile') }
-        .to raise_error(RubyRaider::Schedules::Error, 'Invalid bundle_env: use a mapping of BUNDLE_PATH, BUNDLE_APP_CONFIG, BUNDLE_WITHOUT')
+    it 'refuses a variable that is not on the list, BUNDLE_APP_CONFIG and BUNDLE_GEMFILE included' do
+      [{ 'BUNDLE_GEMFILE' => '/other/Gemfile' }, { 'BUNDLE_APP_CONFIG' => '/shared/cfg' }, settings.merge('BUNDLE_APP_CONFIG' => '../cfg')].each do |bundle_env|
+        expect { with_settings(bundle_env) }.to raise_error(RubyRaider::Schedules::Error, 'Invalid bundle_env: use a mapping of BUNDLE_PATH, BUNDLE_WITHOUT')
+      end
+    end
+
+    it 'keeps a relative BUNDLE_PATH as it was, which Bundler resolves against the project, wherever it runs from' do
+      allow(described_class).to receive(:captured_bundle_env).and_return('BUNDLE_PATH' => 'vendor/my gems')
+      schedule = build
+      File.write(File.join(dir, 'Gemfile'), '')
+      FileUtils.mkdir_p(File.join(dir, 'spec/deep'))
+      script = 'require "bundler"; print Bundler.bundle_path.to_s'
+      # The scheduled run: the OS entry env, the project's Gemfile pinned, from the project and from a folder inside it
+      env = schedule.env.merge('BUNDLE_GEMFILE' => File.join(dir, 'Gemfile'), 'RUBYOPT' => nil, 'RUBYLIB' => nil, 'GEM_HOME' => nil, 'GEM_PATH' => nil)
+      paths = [dir, File.join(dir, 'spec/deep')].map do |chdir|
+        Bundler.with_unbundled_env { IO.popen(env.merge('PATH' => ENV.fetch('PATH')), [RbConfig.ruby, '-e', script], chdir: chdir, &:read) }
+      end
+
+      expect(schedule.bundle_env).to eq('BUNDLE_PATH' => 'vendor/my gems')
+      expect(paths.uniq.size).to eq(1)
+      expect(paths.first).to start_with(File.join(dir, 'vendor/my gems/'))
     end
 
     it 'refuses a value with a newline, NUL or other control character, naming the variable and what to do' do
       expect(setting_error("a\nb")).to eq('Can not schedule with BUNDLE_PATH="a\\nb": a scheduled run can only carry a non-empty value ' \
-                                          "with no newline or other control character. Set BUNDLE_PATH in the project's .bundle/config instead, or fix it and try again")
-      expect(["a\0b", "a\tb", "a\rb", "\e[2J"].map { |value| setting_error(value) }).to all(start_with('Can not schedule with BUNDLE_PATH='))
+                                          "with no newline, line separator or other control character. Set BUNDLE_PATH in the project's .bundle/config instead, or fix it and try again")
+      expect(["a\0b", "a\tb", "a\rb", "\e[2J", "a\u2028b", "a\u2029b", "a\u0085b"].map { |value| setting_error(value) }).to all(start_with('Can not schedule with BUNDLE_PATH='))
     end
 
     it 'refuses an empty, non-text or badly encoded value' do
