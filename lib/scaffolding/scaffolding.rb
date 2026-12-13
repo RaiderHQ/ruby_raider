@@ -2,6 +2,7 @@
 
 require 'thor'
 require 'yaml'
+require 'pathname'
 require_relative 'name_normalizer'
 require_relative 'project_detector'
 
@@ -18,19 +19,19 @@ class Scaffolding < Thor::Group
   # --- Generation methods ---
 
   def generate_page
-    template('page_object.tt', default_path("page_objects/pages/#{normalized_name}.rb", '_page.rb'))
+    write_template('page_object.tt', default_path("page_objects/pages/#{normalized_name}.rb", '_page.rb'))
   end
 
   def generate_spec
-    template('spec.tt', default_path("spec/#{normalized_name}_page_spec.rb", '_spec.rb'))
+    write_template('spec.tt', default_path("spec/#{normalized_name}_page_spec.rb", '_spec.rb'))
   end
 
   def generate_helper
-    template('helper.tt', default_path("helpers/#{normalized_name}_helper.rb", '_helper.rb'))
+    write_template('helper.tt', default_path("helpers/#{normalized_name}_helper.rb", '_helper.rb'))
   end
 
   def generate_component
-    template('component.tt', default_path("page_objects/components/#{normalized_name}.rb", '.rb'))
+    write_template('component.tt', default_path("page_objects/components/#{normalized_name}.rb", '.rb'))
   end
 
   def generate_config
@@ -78,5 +79,42 @@ class Scaffolding < Thor::Group
 
   def default_path(standard_path, file_type)
     path ? "#{path}/#{normalized_name}#{file_type}" : standard_path
+  end
+
+  # require_relative argument from the file being generated to the project's abstract
+  # page or component. Falls back to the conventional '../abstract/<kind>' when the
+  # project has no page_objects/abstract/<kind>.rb to point at.
+  def abstract_require(kind)
+    project_file = "page_objects/abstract/#{kind}"
+    return "../abstract/#{kind}" unless File.file?(File.join(project_root, "#{project_file}.rb"))
+
+    relative_require(project_file) || "../abstract/#{kind}"
+  end
+
+  # require_relative argument from the spec being generated to the page that
+  # `raider g page NAME` writes (honouring page_path in config/config.yml).
+  def page_require
+    page_path = project_config['page_path']
+    page_file = page_path ? "#{page_path}/#{normalized_name}_page" : "page_objects/pages/#{normalized_name}"
+    relative_require(page_file) || "../page_objects/pages/#{normalized_name}"
+  end
+
+  private
+
+  def write_template(source, destination)
+    @output_file = destination
+    template(source, destination)
+  end
+
+  def project_root
+    File.expand_path(destination_root)
+  end
+
+  def relative_require(project_file)
+    target = Pathname.new(File.expand_path(project_file, project_root))
+    from = Pathname.new(File.dirname(File.expand_path(@output_file, project_root)))
+    target.relative_path_from(from).to_s
+  rescue ArgumentError
+    nil
   end
 end
