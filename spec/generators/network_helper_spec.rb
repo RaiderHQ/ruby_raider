@@ -632,3 +632,14 @@ RSpec.describe 'NetworkHelper::Router' do
   end
 end
 # rubocop:enable RSpec/MultipleMemoizedHelpers, RSpec/VerifiedDoubles, RSpec/MultipleExpectations
+
+RSpec.describe 'NetworkHelper and Driver#bidi' do
+  include NetworkHelperRenderer
+
+  # selenium-webdriver 4.55 deprecates Driver#bidi and warns on every call.
+  it 'keeps the Driver#bidi deprecation out of the test output' do
+    render_and_load_network_helper
+    ignored = Selenium::WebDriver.logger.instance_variable_get(:@ignored)
+    expect(ignored).to include(:driver_bidi)
+  end
+end

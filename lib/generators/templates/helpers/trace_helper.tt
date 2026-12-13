@@ -9,6 +9,10 @@ require 'tmpdir'
 require 'yaml'
 require 'zlib'
 
+# The helpers drive the raw WebDriver BiDi connection through Driver#bidi, which selenium-webdriver
+# 4.55 deprecates with a warning on every call; its replacement, BiDi::Protocol, needs 4.55 or later.
+Selenium::WebDriver.logger.ignore(:driver_bidi)
+
 # Records a trace of each test: one step per element action and navigation, with
 # a screenshot and the page HTML after each state-changing step. stop(keep: true)
 # writes it as trace.zip in the raider-trace v1 format, which Raider Desktop and

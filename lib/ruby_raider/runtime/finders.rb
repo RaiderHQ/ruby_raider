@@ -19,6 +19,9 @@ module Raider
   module Finders
     BRIDGE = 'Selenium::WebDriver::Remote::Bridge'
     SEARCH_CONTEXT = 'Selenium::WebDriver::SearchContext'
+    # selenium-webdriver 4.55 dropped the BiDiBridge subclass: a BiDi session is a
+    # Remote::Bridge extended with BiDi modules, so it copies Bridge's converter.
+    # Up to 4.54 BiDiBridge keeps a converter of its own and needs its own wrap.
     SELENIUM_BRIDGES = %w[Selenium::WebDriver::Remote::Bridge Selenium::WebDriver::Remote::BiDiBridge].freeze
     APPIUM_BRIDGES = %w[Appium::Core::Base::Bridge Appium::Core::Base::BiDiBridge].freeze
 
@@ -45,16 +48,19 @@ module Raider
 
     def install
       register
-      SELENIUM_BRIDGES.each { |name| install_converter(Object.const_get(name)) }
+      install_converters(SELENIUM_BRIDGES)
       install_appium_converters
     end
 
     # Each bridge class keeps its own converter, so the BiDi subclasses need
     # their own wrap. Appium classes are only touched when Appium is loaded.
     def install_appium_converters
-      APPIUM_BRIDGES.each do |name|
-        install_converter(Object.const_get(name)) if Object.const_defined?(name)
-      end
+      install_converters(APPIUM_BRIDGES)
+    end
+
+    # Wraps each named bridge class this Selenium or Appium version defines.
+    def install_converters(names)
+      names.each { |name| install_converter(Object.const_get(name)) if Object.const_defined?(name) }
     end
 
     def check_api
