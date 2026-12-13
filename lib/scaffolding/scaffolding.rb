@@ -101,8 +101,10 @@ class Scaffolding < Thor::Group
 
   private
 
+  attr_accessor :output_file
+
   def write_template(source, destination)
-    @output_file = destination
+    self.output_file = destination
     template(source, destination)
   end
 
@@ -112,7 +114,7 @@ class Scaffolding < Thor::Group
 
   def relative_require(project_file)
     target = real_path(File.expand_path(project_file, project_root))
-    from = real_path(File.dirname(File.expand_path(@output_file, project_root)))
+    from = real_path(File.dirname(File.expand_path(output_file, project_root)))
     target.relative_path_from(from).to_s
   rescue ArgumentError, SystemCallError
     nil
