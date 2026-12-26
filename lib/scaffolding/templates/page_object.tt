@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative '../abstract/page'
+require_relative '<%= abstract_require('page') %>'
 <% if nested? -%>
 <% module_parts.each_with_index do |mod, i| -%>
 <%= '  ' * i %>module <%= mod %>
