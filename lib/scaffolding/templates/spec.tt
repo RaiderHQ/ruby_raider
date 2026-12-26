@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative '../page_objects/pages/<%= normalized_name %>'
+require_relative '<%= page_require %>'
 
 describe '<%= page_class_name %>' do
 <%- if selenium? -%>

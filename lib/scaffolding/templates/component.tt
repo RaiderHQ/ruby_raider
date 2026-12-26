@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative '../abstract/component'
+require_relative '<%= abstract_require('component') %>'
 
 class <%= class_name %> < Component
 <%- if selenium? -%>
