@@ -121,23 +121,57 @@ RSpec.describe 'Raider finders' do
     end
   end
 
-  describe 'BiDi bridges' do
-    it 'gives the Selenium BiDi bridge class the Raider converter' do
-      expect(Selenium::WebDriver::Remote::BiDiBridge.locator_converter).to be_a(Raider::LocatorConverter)
+  describe 'BiDi sessions' do
+    bidi_bridge = 'Selenium::WebDriver::Remote::BiDiBridge'
+
+    # selenium-webdriver 4.55 removed BiDiBridge; a BiDi session is a Remote::Bridge
+    # extended with BiDi modules, so it takes the converter Remote::Bridge holds.
+    context 'without a BiDiBridge class (selenium-webdriver 4.55 and later)' do
+      let(:bridge_class) { Selenium::WebDriver::Remote::Bridge }
+
+      around do |example|
+        previous = bridge_class.locator_converter
+        example.run
+      ensure
+        bridge_class.locator_converter = previous
+      end
+
+      before { hide_const(bidi_bridge) if Object.const_defined?(bidi_bridge) }
+
+      it 'installs and wraps Remote::Bridge' do
+        bridge_class.locator_converter = Selenium::WebDriver::Remote::Bridge::LocatorConverter.new
+        expect { Raider::Finders.install }.not_to raise_error
+        expect(bridge_class.locator_converter).to be_a(Raider::LocatorConverter)
+      end
+
+      it 'gives a bridge extended for BiDi the Raider converter' do
+        commands = 'Selenium::WebDriver::Remote::BiDiCommands'
+        bidi = Raider::Spec.real_bridge(bridge_class)
+        bidi.extend(Object.const_defined?(commands) ? Object.const_get(commands) : Module.new)
+        expect(bidi.instance_variable_get(:@locator_converter)).to be_a(Raider::LocatorConverter)
+      end
     end
 
-    it 'gives a BiDi bridge instance the Raider converter' do
-      bidi = Raider::Spec.real_bridge(Selenium::WebDriver::Remote::BiDiBridge)
-      expect(bidi.instance_variable_get(:@locator_converter)).to be_a(Raider::LocatorConverter)
-    end
+    context 'with a BiDiBridge class (selenium-webdriver 4.54 and earlier)' do
+      before { skip "#{bidi_bridge} is gone in this selenium-webdriver" unless Object.const_defined?(bidi_bridge) }
 
-    it 'wraps a late Appium BiDi bridge in ensure_registered' do
-      appium = stub_const('Appium::Core::Base::BiDiBridge', Class.new(Selenium::WebDriver::Remote::BiDiBridge))
-      inner = Selenium::WebDriver::Remote::Bridge::LocatorConverter.new
-      appium.locator_converter = inner
-      Raider::Finders.ensure_registered
-      expect(appium.locator_converter).to be_a(Raider::LocatorConverter)
-      expect(appium.locator_converter.inner).to equal(inner)
+      it 'gives the Selenium BiDi bridge class the Raider converter' do
+        expect(Object.const_get(bidi_bridge).locator_converter).to be_a(Raider::LocatorConverter)
+      end
+
+      it 'gives a BiDi bridge instance the Raider converter' do
+        bidi = Raider::Spec.real_bridge(Object.const_get(bidi_bridge))
+        expect(bidi.instance_variable_get(:@locator_converter)).to be_a(Raider::LocatorConverter)
+      end
+
+      it 'wraps a late Appium BiDi bridge in ensure_registered' do
+        appium = stub_const('Appium::Core::Base::BiDiBridge', Class.new(Object.const_get(bidi_bridge)))
+        inner = Selenium::WebDriver::Remote::Bridge::LocatorConverter.new
+        appium.locator_converter = inner
+        Raider::Finders.ensure_registered
+        expect(appium.locator_converter).to be_a(Raider::LocatorConverter)
+        expect(appium.locator_converter.inner).to equal(inner)
+      end
     end
   end
 

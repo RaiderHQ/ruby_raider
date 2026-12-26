@@ -1,7 +1,12 @@
 # frozen_string_literal: true
 
 require 'json'
+require 'selenium-webdriver'
 require 'uri'
+
+# The helpers drive the raw WebDriver BiDi connection through Driver#bidi, which selenium-webdriver
+# 4.55 deprecates with a warning on every call; its replacement, BiDi::Protocol, needs 4.55 or later.
+Selenium::WebDriver.logger.ignore(:driver_bidi)
 
 # Mocks network requests in the browser through WebDriver BiDi (chrome, edge and firefox):
 # answer a request with your own response, or block it.

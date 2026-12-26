@@ -12,6 +12,7 @@ module Raider
     def self.install_converter: (untyped bridge_class) -> void
     def self.install: () -> void
     def self.install_appium_converters: () -> void
+    def self.install_converters: (Array[String] names) -> void
     def self.check_api: () -> void
     def self.guard: () -> void
 
@@ -20,6 +21,7 @@ module Raider
     def install_converter: (untyped bridge_class) -> void
     def install: () -> void
     def install_appium_converters: () -> void
+    def install_converters: (Array[String] names) -> void
     def check_api: () -> void
     def guard: () -> void
   end
