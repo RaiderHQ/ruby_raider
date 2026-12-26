@@ -117,11 +117,13 @@ module RubyRaider
       end
 
       # Spec §4a: the inherited values are dropped first (nil unsets), then retries and headless are set.
-      # config/config.yml is never written.
+      # config/config.yml is never written. The captured BUNDLE_ENV values are set again: rspec runs in the
+      # unbundled env, which drops every BUNDLE_* the OS entry set.
       def env(schedule)
         show = schedule.show_browser
-        gem_env(schedule).merge('BUNDLE_GEMFILE' => @project.path('Gemfile'), 'RETRY_COUNT' => (schedule.retries + 1).to_s,
-                                'RSPEC_RETRY_RETRY_COUNT' => nil, 'HEADLESS' => show ? nil : 'true', 'RAIDER_SHOW_BROWSER' => show ? '1' : nil)
+        run = { 'BUNDLE_GEMFILE' => @project.path('Gemfile'), 'RETRY_COUNT' => (schedule.retries + 1).to_s,
+                'RSPEC_RETRY_RETRY_COUNT' => nil, 'HEADLESS' => show ? nil : 'true', 'RAIDER_SHOW_BROWSER' => show ? '1' : nil }
+        gem_env(schedule).merge(schedule.bundle_env).merge(run)
       end
 
       # The GEM_HOME and GEM_PATH captured at add, as the OS entry sets them (a key not captured is unset), so

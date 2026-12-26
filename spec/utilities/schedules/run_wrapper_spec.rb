@@ -39,7 +39,9 @@ RSpec.describe RubyRaider::Schedules::RunWrapper do # rubocop:disable RSpec/File
     File.write(File.join(results, 'index.html'), '<html>')
   end
 
-  def schedule(name: 'nightly', **options)
+  def schedule(name: 'nightly', bundle_env: {}, **options)
+    # Hermetic: the BUNDLE_* this spec runs with never reach the entry; a spec passes its own
+    allow(RubyRaider::Schedules::Schedule).to receive(:captured_bundle_env).and_return(bundle_env)
     store.save(RubyRaider::Schedules::Schedule.build(project: project, name: name, every: 'day', at: '08:00', host_os: 'darwin', **options))
   end
 
@@ -158,6 +160,32 @@ RSpec.describe RubyRaider::Schedules::RunWrapper do # rubocop:disable RSpec/File
       wrapper.run('nightly')
 
       expect(calls.last[:env].keys & %w[GEM_HOME GEM_PATH]).to eq([])
+    end
+
+    it 'sets the Bundler settings captured at add again, as the unbundled env rspec runs in drops them' do
+      settings = { 'BUNDLE_PATH' => "/b/it's \"q\" & <x> 50% $HOME", 'BUNDLE_WITHOUT' => 'ci' }
+      schedule(bundle_env: settings)
+      wrapper.run('nightly')
+
+      expect(calls.last[:env]).to include(settings)
+      expect(calls.last[:env]['BUNDLE_GEMFILE']).to eq(File.join(dir, 'Gemfile'))
+    end
+
+    it 'refuses an entry carrying BUNDLE_APP_CONFIG and still runs the others in the file' do
+      schedule(name: 'other', bundle_env: { 'BUNDLE_PATH' => 'vendor/bundle' })
+      data = YAML.safe_load_file(File.join(dir, '.raider/schedules/schedules.yml'))
+      data['schedules'].find { |entry| entry['name'] == 'nightly' }['bundle_env'] = { 'BUNDLE_APP_CONFIG' => '/shared/cfg' }
+      File.write(File.join(dir, '.raider/schedules/schedules.yml'), YAML.dump(data))
+
+      expect { wrapper.run('nightly') }.to raise_error(RubyRaider::Schedules::Error, /No test schedule "nightly" .*not valid/)
+      expect(wrapper.run('other')).to eq(0)
+      expect(calls.map { |call| call[:env].slice('BUNDLE_PATH', 'BUNDLE_APP_CONFIG') }).to eq([{ 'BUNDLE_PATH' => 'vendor/bundle' }])
+    end
+
+    it 'sets no Bundler setting but the Gemfile when none was captured' do
+      wrapper.run('nightly')
+
+      expect(calls.last[:env].keys.grep(/\ABUNDLE_/)).to eq(%w[BUNDLE_GEMFILE])
     end
 
     it 'counts tries: one with no retries' do

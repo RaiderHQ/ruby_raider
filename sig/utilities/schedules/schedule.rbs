@@ -15,7 +15,8 @@ module RubyRaider
       def self.from_h: (untyped hash, String project_root, ?host_os: String) -> Schedule
 
       def initialize: (name: untyped, every: untyped, at: untyped, on: untyped, retries: untyped, selection: untyped, os_id: untyped, ruby: untyped, bundle: untyped,
-                       gem_env: untyped, project_root: untyped, created_at: untyped, ?notify: untyped, ?show_browser: untyped) -> void
+                       gem_env: untyped, project_root: untyped, created_at: untyped, ?notify: untyped, ?show_browser: untyped,
+                       ?bundle_env: untyped) -> void
       def to_h: () -> Hash[String, untyped]
 
       private

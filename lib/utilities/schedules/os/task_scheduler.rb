@@ -14,7 +14,9 @@ module RubyRaider
       # quoting, then every value in the XML goes through one XML escaper.
       # Task Scheduler expands %NAME% in Command, Arguments and WorkingDirectory with no escape, so a value
       # holding one is refused before schtasks runs.
-      # :reek:TooManyConstants { max_constants: 8 } -- the folder, the XML escapes and namespace, quoting, globs, %NAME%, day names, list rows
+      # A task can't set environment variables, so the captured BUNDLE_ENV values (only those) reach bundle
+      # through ruby.exe itself: PRELUDE sets them from its first arguments, then loads bundle with the rest.
+      # :reek:TooManyConstants { max_constants: 9 } -- the folder, the XML escapes and namespace, quoting, globs, %NAME%, day names, list rows, prelude
       class TaskScheduler
         FOLDER = '\\RubyRaider\\'
         ESCAPES = { '&' => '&amp;', '<' => '&lt;', '>' => '&gt;', '"' => '&quot;', "'" => '&apos;' }.freeze
@@ -27,6 +29,9 @@ module RubyRaider
         DAY_NAMES = %w[Monday Tuesday Wednesday Thursday Friday Saturday Sunday].freeze
         # A /Query /FO CSV row of a task right in our folder: its name, which our ids never quote or escape
         ROW = /\A"#{Regexp.escape(FOLDER)}([^"\\]*)",/
+        # `ruby.exe -e PRELUDE -- COUNT KEY=VALUE... BUNDLE ARGS...`: sets COUNT variables, then runs BUNDLE ARGS.
+        # It holds { and no ', so quote passes it '...' (nothing in it is special to ruby.exe), and no %.
+        PRELUDE = 'ARGV.shift(Integer(ARGV.shift)).each{|pair|key,value=pair.split("=",2);ENV[key]=value};$0=ARGV.shift;load($0)'
 
         # One argument as ruby.exe reads it back (w32_cmdvector). With a glob character: '...', where nothing
         # is special and nothing globs (and with a ' too: refused). Otherwise "..." when empty or holding
@@ -139,7 +144,7 @@ module RubyRaider
 
         def refuse_expansion(schedule)
           # The joined Arguments, as Task Scheduler expands them: a %...% can span two arguments
-          value = [schedule.ruby, self.class.join(schedule.argv.drop(1)), schedule.working_directory].find { |item| item.match?(EXPANDS) }
+          value = [schedule.ruby, self.class.join(arguments(schedule)), schedule.working_directory].find { |item| item.match?(EXPANDS) }
           return unless value
 
           raise Error, "Task Scheduler would expand #{Schedules.printable(value[EXPANDS])} as an environment variable in #{Schedules.printable(value.inspect)}: " \
@@ -186,8 +191,14 @@ module RubyRaider
         end
 
         def action(schedule)
-          ruby, *args = schedule.argv
-          [text('Command', ruby), text('Arguments', self.class.join(args)), text('WorkingDirectory', schedule.working_directory)]
+          [text('Command', schedule.ruby), text('Arguments', self.class.join(arguments(schedule))), text('WorkingDirectory', schedule.working_directory)]
+        end
+
+        # What follows ruby.exe: bundle and its arguments, behind PRELUDE when BUNDLE_ENV values were captured
+        def arguments(schedule)
+          args = schedule.argv.drop(1)
+          pairs = schedule.bundle_env.map { |key, value| "#{key}=#{value}" }
+          pairs.empty? ? args : ['-e', PRELUDE, '--', pairs.length.to_s, *pairs, *args]
         end
       end
     end

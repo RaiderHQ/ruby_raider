@@ -33,7 +33,7 @@ RSpec.describe RubyRaider::Schedules::Os::Linux do # rubocop:disable RSpec/FileP
   let(:runner) { fake_runner_class.new }
   let(:item) do
     # Hermetic: the GEM_HOME/GEM_PATH and bundle this spec runs with never reach the entry
-    allow(RubyRaider::Schedules::Schedule).to receive_messages(captured_gem_env: {}, bundle_path: '/opt/ruby/bin/bundle')
+    allow(RubyRaider::Schedules::Schedule).to receive_messages(captured_gem_env: {}, captured_bundle_env: {}, bundle_path: '/opt/ruby/bin/bundle')
     project = RubyRaider::Schedules::Project.new(tmp)
     RubyRaider::Schedules::Schedule.build(project: project, name: 'report', every: 'day', at: '08:00', now: Time.utc(2026, 11, 9))
   end

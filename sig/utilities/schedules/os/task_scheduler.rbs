@@ -14,6 +14,7 @@ module RubyRaider
         EXPANDS: Regexp
         DAY_NAMES: Array[String]
         ROW: Regexp
+        PRELUDE: String
 
         @kind: Kind
         @runner: CommandRunner
@@ -50,6 +51,7 @@ module RubyRaider
         def calendar: (_OsEntry schedule, String every) -> Array[String]
         def settings: () -> Array[Array[String]]
         def action: (_OsEntry schedule) -> Array[Array[String]]
+        def arguments: (_OsEntry schedule) -> Array[String]
       end
     end
   end
