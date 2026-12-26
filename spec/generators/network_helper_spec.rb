@@ -5,6 +5,7 @@ require 'fileutils'
 require 'tmpdir'
 require 'uri'
 require_relative '../../lib/generators/helper_generator'
+require_relative 'support/selenium_logger_isolation'
 
 # Renders network_helper.tt for a selenium/rspec project and loads it.
 module NetworkHelperRenderer
@@ -24,6 +25,7 @@ end
 
 RSpec.describe 'NetworkHelper::Matcher' do
   include NetworkHelperRenderer
+  include SeleniumLoggerIsolation
 
   before { render_and_load_network_helper }
 
@@ -172,6 +174,7 @@ end
 # rubocop:disable RSpec/MultipleMemoizedHelpers, RSpec/VerifiedDoubles, RSpec/MultipleExpectations
 RSpec.describe 'NetworkHelper::Router' do
   include NetworkHelperRenderer
+  include SeleniumLoggerIsolation
 
   let(:bidi) { FakeNetworkBidi.new }
   let(:browser) { 'chrome' }
@@ -632,3 +635,15 @@ RSpec.describe 'NetworkHelper::Router' do
   end
 end
 # rubocop:enable RSpec/MultipleMemoizedHelpers, RSpec/VerifiedDoubles, RSpec/MultipleExpectations
+
+RSpec.describe 'NetworkHelper and Driver#bidi' do
+  include NetworkHelperRenderer
+  include SeleniumLoggerIsolation
+
+  # selenium-webdriver 4.55 deprecates Driver#bidi and warns on every call.
+  it 'keeps the Driver#bidi deprecation out of the Selenium log' do
+    render_and_load_network_helper
+    expect(deprecation_output('Driver#bidi', :driver_bidi)).to be_empty
+    expect(deprecation_output('Something else', :something_else)).to include('Something else')
+  end
+end
