@@ -2,8 +2,10 @@
 
 ## Release Notes
 
-### 4.3.0 (unreleased)
+### 4.2.1
 
+- Works with selenium-webdriver 4.55, which removed the `Remote::BiDiBridge` class. With 4.2.0, `require 'ruby_raider/runtime'` raised `NameError: uninitialized constant Selenium::WebDriver::Remote::BiDiBridge`, so no test could start in a project that resolves selenium-webdriver 4.55 or later (Ruby 3.3+). To get the fix, run `bundle update ruby_raider`; if you pinned `selenium-webdriver` below 4.55 as a workaround, you can remove the pin.
+- The generated trace and network helpers silence the deprecation warning that selenium-webdriver 4.55 logs on every `Driver#bidi` call. This applies to the whole process, so it also hides the warning for your own `driver.bidi` calls. Projects made before 4.2.1 still run, but print the warnings: add `Selenium::WebDriver.logger.ignore(:driver_bidi)` after the `require` lines in `helpers/trace_helper.rb` and `helpers/network_helper.rb`.
 - The generated GitHub workflow (`.github/workflows/test_pipeline.yml`, web projects) can be started by hand with no inputs, for example from Raider Hideout's Run tests: the `browser` input defaults to `chrome` and is no longer required.
 - It takes an optional `tags` input: RSpec tags separated by commas or spaces (`smoke`, `@smoke`, `smoke, fast`, `~slow`, `type:api`; `!slow` means `~slow`), each passed to rspec as `--tag`. Blank, or a push or pull request run, runs all tests exactly as before. The value reaches the step only through an env var and each tag is checked first; anything else fails the step before rspec starts.
 - Existing projects: in `.github/workflows/test_pipeline.yml`, add `required: false` and `default: chrome` to the `browser` input, add the `tags` input, and replace the Run tests step with the one from a project made with `raider new` (its `shell: bash`, the `run` script and `TAGS: ${{ inputs.tags }}` in its `env`). Mobile (`appium_pipeline.yml`) and Azure pipelines are unchanged; leave Hideout's Tag input blank for them.
