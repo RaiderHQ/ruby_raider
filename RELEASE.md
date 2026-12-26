@@ -2,6 +2,11 @@
 
 ## Release Notes
 
+### 4.2.2
+
+- `raider generate page`, `component` and `spec` write a `require_relative` that matches where the file goes. Before, files written with `--path`, into deeper folders or with nested names (`login/form`) did not load. Default locations produce the same files as before. A new spec requires the page that exists: `<page_path>/NAME_page` first, when `config/config.yml` sets `page_path`, then `page_objects/pages/NAME`.
+- Scheduled runs find gems installed with `BUNDLE_PATH` or `BUNDLE_WITHOUT` set only in your shell. `raider schedule add` now keeps both and sets them for every run; before, the schedule was added but every run failed. Projects with these settings in `.bundle/config` were never affected. If a schedule already fails this way, run `raider schedule add` for it again from the shell that has them set. On Windows this is unit-tested only.
+
 ### 4.2.1
 
 - Works with selenium-webdriver 4.55, which removed the `Remote::BiDiBridge` class. With 4.2.0, `require 'ruby_raider/runtime'` raised `NameError: uninitialized constant Selenium::WebDriver::Remote::BiDiBridge`, so no test could start in a project that resolves selenium-webdriver 4.55 or later (Ruby 3.3+). To get the fix, run `bundle update ruby_raider`; if you pinned `selenium-webdriver` below 4.55 as a workaround, you can remove the pin.
