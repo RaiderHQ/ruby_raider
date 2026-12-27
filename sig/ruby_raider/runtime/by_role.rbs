@@ -2,6 +2,8 @@ module Raider
   ROLES: Array[String]
 
   module RoleLocator
+    OPTIONS: Array[Symbol]
+
     def self.build: (untyped role, ?exact: bool, ?include_hidden: bool, **untyped filters) -> Hash[Symbol, Array[untyped]]
     def self.read: (untyped value) -> [untyped, Hash[Symbol, untyped]]
     def self.validated: (untyped role, Hash[Symbol, untyped] options) -> (String | Array[String])

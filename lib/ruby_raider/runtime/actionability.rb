@@ -10,7 +10,7 @@ module Raider
   # Waits for an element to be actionable before an action runs. On web contexts
   # the checks run in the browser (js/actionability.js); on native ones the gate
   # polls displayed?/enabled?. This module owns the check tables and the poll loops.
-  # :reek:TooManyConstants { max_constants: 6 } -- one table per check set, the script and the notice
+  # :reek:TooManyConstants { max_constants: 7 } -- one table per check set, the script and the notice
   module Actionability
     CHECKS = {
       click: %w[visible enabled inert stable events],
@@ -36,6 +36,7 @@ module Raider
     }.freeze
 
     SCRIPT = File.read(File.join(__dir__, 'js', 'actionability.js')).freeze
+    IN_SHADOW = 'return !!arguments[0].getRootNode().host'
     FIRST_POLL = { 'check' => 'stable', 'first' => true }.freeze
     NOTICE = '[raider] actionability on (Raider.actionability = false or force: true to skip)'
 
@@ -53,6 +54,15 @@ module Raider
 
       def check(element, action)
         element.instance_variable_get(:@bridge).execute_script(SCRIPT, element, CHECKS.fetch(action))
+      end
+
+      # Drivers refuse to click an element in a shadow root whose slot shows the host's own text: they take the
+      # host for something on top. True when that is all that is in the way.
+      def slotted_content?(element)
+        return false unless Raider.actionability && Context.web_for?(element)
+
+        bridge = element.instance_variable_get(:@bridge)
+        bridge.execute_script(IN_SHADOW, element) && bridge.execute_script(SCRIPT, element, %w[events]).nil?
       end
 
       def reset_notice

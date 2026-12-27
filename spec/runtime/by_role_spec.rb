@@ -60,6 +60,10 @@ RSpec.describe 'Raider.by_role' do
     expect { Raider.by_role('row', nth: '1') }.to raise_error(ArgumentError, /nth/)
   end
 
+  it 'rejects an option it does not know in a hand-written locator' do
+    expect { Raider::RoleLocator.read(['row', { 'hasText' => 'Ada' }]) }.to raise_error(ArgumentError, /unknown option hasText/)
+  end
+
   it 'rejects a has: it cannot use' do
     [{ xpath: '//a' }, { css: '' }, 'button', {}, { css: 'a', role: 'b' }].each do |bad|
       expect { Raider.by_role('row', has: bad) }.to raise_error(ArgumentError, /has:/)

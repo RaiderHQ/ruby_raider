@@ -31,6 +31,17 @@ RSpec.describe 'Role filters and shadow DOM', :browser do
       expect(ids(by_role('row', has_text: 'Ada', include_hidden: true))).to eq(%w[p-ada p-cyd])
     end
 
+    it 'reads line breaks as spaces and button inputs by their caption' do
+      expect(ids(by_role('listitem', has_text: 'Grace Hopper'))).to eq(['t-br'])
+      expect(ids(by_role('listitem', has_text: 'Delete it'))).to eq(['t-input'])
+    end
+
+    it 'leaves out closed details, svg titles, media fallback and text made invisible' do
+      expect(['Secret part', 'Pencil', 'No video', 'Ghost'].flat_map { |text| ids(by_role('listitem', has_text: text)) }).to be_empty
+      expect(ids(by_role('listitem', has_text: 'More'))).to eq(['t-details'])
+      expect(ids(by_role('listitem', has_text: 'Solid'))).to eq(['t-vis'])
+    end
+
     it 'keeps the text of neighbouring cells apart' do
       expect(ids(by_role('row', has_text: 'AdaAdmin'))).to be_empty
     end
@@ -47,8 +58,17 @@ RSpec.describe 'Role filters and shadow DOM', :browser do
       expect(ids(by_role('table', has: by_role('row', has: { css: 'i.badge' })))).to eq(['people'])
     end
 
-    it 'fails at once on a css that is not valid, even with nothing to filter' do
-      expect { ids(by_role('alert', has: { css: '::nope(' })) }
+    it 'passes include_hidden on to what it looks for' do
+      expect(ids(by_role('row', has: by_role('button', name: 'Undo')))).to be_empty
+      expect(ids(by_role('row', has: by_role('button', name: 'Undo'), include_hidden: true))).to eq(['hidden-row'])
+    end
+
+    it 'takes :scope for a direct child' do
+      expect(ids(by_role('row', has: { css: ':scope > th' }))).to eq(['p-head'])
+    end
+
+    it 'fails at once on a css that is not valid, at any depth and with nothing to filter' do
+      expect { ids(by_role('alert', has: by_role('log', has: { css: '::nope(' }))) }
         .to raise_error(Selenium::WebDriver::Error::WebDriverError, /not a valid selector/)
     end
   end
@@ -56,7 +76,7 @@ RSpec.describe 'Role filters and shadow DOM', :browser do
   describe 'nth:' do
     it 'picks one after the other filters, from either end' do
       expect(ids(by_role('row', has_text: 'Guest', nth: 0))).to eq(['p-bob'])
-      expect(ids(by_role('row', nth: -1))).to eq(['p-cyd'])
+      expect(ids(by_role('row', nth: -1), driver.find_element(id: 'people'))).to eq(['p-cyd'])
       expect(ids(by_role('row', nth: 9))).to be_empty
       expect(ids(by_role('row', nth: -9))).to be_empty
     end
@@ -81,11 +101,41 @@ RSpec.describe 'Role filters and shadow DOM', :browser do
   describe 'shadow DOM' do
     it 'looks into nested open roots, in document order' do
       expect(ids(by_role('button', name: 'Deep save'))).to eq(['deep'])
-      expect(ids(by_role('button', nth: -1))).to eq(['after'])
+      expect(ids(by_role('button', name: 'Help', nth: -1))).to eq(['after'])
     end
 
     it 'searches the shadow root of the scope element' do
       expect(ids(by_role('button', name: 'save'), driver.find_element(id: 'card'))).to eq(['deep'])
+    end
+
+    it 'clicks a button that shows its label through a slot' do
+      driver.find_element(by_role('button', name: 'Save order')).click
+      expect(driver.find_element(css: 'body').attribute('data-saved')).to eq('1')
+    end
+
+    it 'still refuses such a button when something covers it' do
+      Raider.timeout = 0.5
+      expect { driver.find_element(by_role('button', name: 'Covered order')).click }
+        .to raise_error(Raider::NotActionable, /`div#veil` covers it/)
+    ensure
+      Raider.reset
+    end
+
+    it 'gives roles by what is around the shadow root' do
+      expect(ids(by_role('banner'))).to eq(['page-header'])
+      expect(ids(by_role('gridcell'))).to eq(['grid-td'])
+    end
+
+    it 'finds slotted elements through the element that shows them, in the order shown' do
+      list = driver.find_element(by_role('list', has: by_role('button', name: 'Ask')))
+      expect(list.attribute('id')).to eq('shadow-ul')
+      expect(ids(by_role('listitem'), list)).to eq(['li-1'])
+      expect(ids(by_role('list', has: { css: '#li-help' }))).to eq(['shadow-ul'])
+      expect(ids(by_role('button'), driver.find_element(id: 'order'))).to eq(%w[first mid last])
+    end
+
+    it 'finds children no slot shows with include_hidden: true' do
+      expect(ids(by_role('button', name: 'Lost', include_hidden: true))).to eq(['unslotted'])
     end
 
     it 'clicks what it found' do

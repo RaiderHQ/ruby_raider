@@ -12,6 +12,10 @@ module Raider
       Observer.emit_action(self, :click) do |run|
         raider_gate(run, :click, force)
         super()
+      rescue Selenium::WebDriver::Error::ElementClickInterceptedError
+        raise if force || !Actionability.slotted_content?(self)
+
+        bridge.action.click(self).perform
       end
     end
 

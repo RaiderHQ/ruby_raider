@@ -14,10 +14,13 @@ module Raider
 
   # Builds and reads the role locator: a Hash the finders turn into a raider role query.
   module RoleLocator
+    OPTIONS = %i[name exact include_hidden level has_text has nth].freeze
+
     module_function
 
     def build(role, exact: false, include_hidden: false, **filters)
-      options = { **filters, exact: (true if exact), include_hidden: (true if include_hidden) }.compact
+      given = { **filters, exact: (true if exact), include_hidden: (true if include_hidden) }
+      options = OPTIONS.to_h { |key| [key, given[key]] }.compact
       wanted = validated(role, options)
       { role: options.empty? ? [wanted] : [wanted, options] }
     end
@@ -25,9 +28,12 @@ module Raider
     # The value of a :role locator as [role or list of roles, symbol-keyed options].
     def read(value)
       role, options = value.is_a?(Array) ? value : [value, nil]
-      raise ArgumentError, 'role: needs a role name and an optional options Hash' unless options.nil? || options.is_a?(Hash)
+      raise ArgumentError, 'role: needs a role name and an optional options Hash; use by_role for a list of roles' unless options.nil? || options.is_a?(Hash)
 
       options = (options || {}).transform_keys(&:to_sym)
+      unknown = options.keys - OPTIONS
+      raise ArgumentError, "role: unknown option #{unknown.join(', ')}; use #{OPTIONS.join(', ')}" if unknown.any?
+
       [validated(role, options), options]
     end
 
