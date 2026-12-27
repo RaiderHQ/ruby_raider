@@ -2,14 +2,22 @@ module Raider
   ROLES: Array[String]
 
   module RoleLocator
-    def self.build: (String | Symbol role, String? name, bool exact, bool include_hidden, ?Integer? level) -> Hash[Symbol, Array[untyped]]
-    def self.validated_level: (String token, Integer? level) -> void
-    def self.validated_role: (String | Symbol role) -> String
+    def self.build: (untyped role, ?exact: bool, ?include_hidden: bool, **untyped filters) -> Hash[Symbol, Array[untyped]]
+    def self.read: (untyped value) -> [untyped, Hash[Symbol, untyped]]
+    def self.validated: (untyped role, Hash[Symbol, untyped] options) -> (String | Array[String])
+    def self.validated_list: (Array[untyped] roles) -> Array[String]
+    def self.validated_role: (untyped role) -> String
+    def self.validated_name: (untyped name) -> void
+    def self.validated_level: (untyped wanted, untyped level) -> void
+    def self.validated_text: (untyped text) -> void
+    def self.validated_has: (untyped locator) -> void
+    def self.locator_pair: (untyped locator) -> [String, untyped]
+    def self.validated_nth: (untyped index) -> void
   end
 
-  def self.by_role: (String | Symbol role, ?name: String?, ?exact: bool, ?include_hidden: bool, ?level: Integer?) -> Hash[Symbol, Array[untyped]]
+  def self.by_role: (untyped role, ?name: String?, ?exact: bool, ?include_hidden: bool, ?level: Integer?, ?has_text: String?, ?has: Hash[untyped, untyped]?, ?nth: Integer?) -> Hash[Symbol, Array[untyped]]
 
   module Helpers
-    def by_role: (String | Symbol role, ?name: String?, ?exact: bool, ?include_hidden: bool, ?level: Integer?) -> Hash[Symbol, Array[untyped]]
+    def by_role: (untyped role, ?name: String?, ?exact: bool, ?include_hidden: bool, ?level: Integer?, ?has_text: String?, ?has: Hash[untyped, untyped]?, ?nth: Integer?) -> Hash[Symbol, Array[untyped]]
   end
 end

@@ -314,16 +314,24 @@ For example, a button:
 driver.find_element(by_role('button', name: 'Login'))
 ```
 
-`by_role(role, name:, exact:, include_hidden:, level:)` takes these options:
+`by_role(role, name:, exact:, include_hidden:, level:, has_text:, has:, nth:)` takes these options:
 
 - `name:` is the accessible name, matched as a part of the text. `exact: true` matches all of it.
 - `include_hidden: true` also finds elements that are not visible (by default they are skipped).
 - `level:` picks a heading by its level, 1 to 6.
+- `has_text:` keeps the elements that show this text, in any upper or lower case.
+- `has:` keeps the elements that contain another one: `by_role(...)` or `{ css: '...' }`.
+- `nth:` picks one of the matches: `0` is the first, `-1` the last.
+
+Pass a list of roles when any of them will do. Elements inside open shadow roots are found too.
 
 ```ruby
 driver.find_element(by_role('button', name: 'Save', exact: true))
 driver.find_element(by_role('heading', level: 1))
 driver.find_element(by_role('dialog', include_hidden: true))
+driver.find_element(by_role('row', has_text: 'Ada'))
+driver.find_element(by_role('listitem', has: by_role('button', name: 'Remove'), nth: 0))
+driver.find_element(by_role(%w[button link], name: 'Checkout'))
 ```
 
 An unknown role raises an `ArgumentError`. The roles are the ARIA role names, such as `button`, `link` and `textbox`.

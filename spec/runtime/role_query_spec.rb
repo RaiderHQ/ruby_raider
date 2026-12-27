@@ -63,6 +63,23 @@ RSpec.describe 'Raider::RoleQuery' do
                                                  'level' => nil)
   end
 
+  it 'carries the filters, a nested role included' do
+    bridge.script_results << elements
+    has = Raider.by_role('cell', name: 'Ada', has: { css: '.x' })
+    Raider::RoleQuery.run(bridge, nil, %w[row listitem], has_text: 'Tea', has: has, nth: 0)
+    nested = { 'name' => 'Ada', 'exact' => false, 'includeHidden' => false, 'level' => nil, 'has' => { 'css' => '.x' } }
+    expect(bridge.script_calls.first.drop(2))
+      .to eq([%w[row listitem], { 'name' => nil, 'exact' => false, 'includeHidden' => false, 'level' => nil,
+                                  'hasText' => 'Tea', 'has' => { 'role' => 'cell', 'options' => nested }, 'nth' => 0 }])
+  end
+
+  it 'reads filters in the locator as errors and traces show it' do
+    args = [Raider.by_role(%w[row listitem], has: Raider.by_role('button', name: 'Remove'), nth: 1)]
+    expect(Raider::Locator.describe(args))
+      .to eq(%q{by_role(['row', 'listitem'], has: by_role('button', name: "Remove"), nth: 1)})
+    expect(Raider::Observer.send(:role_text, args)).to eq(%q{row or listitem, has: by_role('button', name: "Remove"), nth: 1})
+  end
+
   it 'carries the heading level' do
     bridge.script_results << elements
     Raider::RoleQuery.run(bridge, nil, 'heading', level: 3)

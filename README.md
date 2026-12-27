@@ -100,9 +100,12 @@ driver.find_element(label: 'Email')
 driver.find_element(label: ['Email', { exact: true }])   # whole text only
 driver.find_element(by_role('button', name: 'Save'))
 driver.find_element(by_role('heading', level: 1))
+driver.find_element(by_role('row', has_text: 'Ada'))
+driver.find_element(by_role('listitem', has: by_role('button', name: 'Remove')))
 ```
 
 - Text keys match part of the text and ignore extra spaces. Pass `{ exact: true }` for the whole text.
+- `by_role` takes filters: `has_text:` (text it shows), `has:` (contains `by_role(...)` or `{ css: '...' }`) and `nth:` (`0` first, `-1` last). A list of roles matches any of them. It also finds elements inside open shadow roots.
 - `test_id:` reads another attribute with `Raider.test_id_attribute = 'data-qa'` or `RAIDER_TEST_ID_ATTRIBUTE`.
 - **Strict matching:** `find_element` fails with `Raider::AmbiguousMatch` when a locator matches more than one element. `find_elements` never does. Turn it off with `raider u strict off`.
 

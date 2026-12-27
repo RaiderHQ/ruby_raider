@@ -158,7 +158,8 @@ module Raider
 
       def role_text(args)
         role, options = RoleFinder.parse(args)
-        [role, *options.map { |key, value| "#{key}: #{value}" }].join(', ')
+        parts = options.map { |key, value| "#{key}: #{value.is_a?(Hash) ? Locator.from_hash(value) : value}" }
+        [[*role].join(' or '), *parts].join(', ')
       end
 
       def chain(parent)

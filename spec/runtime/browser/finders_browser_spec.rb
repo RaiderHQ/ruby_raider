@@ -113,10 +113,10 @@ RSpec.describe 'Raider finders in a real browser', :browser do
 
     after(:all) { Raider::Spec::Browser.open('locators.html') } # rubocop:disable RSpec/BeforeAfterAll
 
-    it 'scopes to a shadow root and leaves the document search blind to it' do
+    it 'finds an element in an open shadow root, from the page or from the root' do
       host = driver.find_element(id: 'shadow-host')
       expect(host.shadow_root.find_element(by_role('button', name: 'Shadow inner')).text).to eq('Shadow inner')
-      expect(driver.find_elements(by_role('button', name: 'Shadow inner'))).to be_empty # documented engine gap
+      expect(driver.find_element(by_role('button', name: 'Shadow inner')).text).to eq('Shadow inner')
     end
 
     it 'filters headings by level' do

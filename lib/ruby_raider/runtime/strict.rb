@@ -21,14 +21,15 @@ module Raider
 
     def from_hash(hash)
       key, value = hash.first
-      return "by_role(#{role_arguments(value)})" if key == :role && value.is_a?(Array)
+      return "by_role(#{role_arguments(value)})" if key.to_s == 'role' && value.is_a?(Array)
 
       "{ #{key}: #{plain_arguments(value)} }"
     end
 
     def role_arguments(value)
       name, options = value
-      ["'#{name}'", *render_options(options)].join(', ')
+      roles = name.is_a?(Array) ? "[#{name.map { |role| "'#{role}'" }.join(', ')}]" : "'#{name}'"
+      [roles, *render_options(options)].join(', ')
     end
 
     def plain_arguments(value)
@@ -41,7 +42,7 @@ module Raider
     def render_options(options)
       return [] unless options.is_a?(Hash)
 
-      options.map { |key, option| "#{key}: #{option.inspect}" }
+      options.map { |key, option| "#{key}: #{option.is_a?(Hash) ? from_hash(option) : option.inspect}" }
     end
   end
 
