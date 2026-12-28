@@ -2,6 +2,14 @@
 
 ## Release Notes
 
+### 4.3.0
+
+- `by_role` takes filters, so a test can point at one row or list item without css: `has_text:` (the text a person sees, any case), `has:` (contains `by_role(...)` or `{ css: '...' }`, can nest) and `nth:` (`0` first, `-1` last, applied after every other filter). For example `by_role('row', has_text: 'Ada')` or `by_role('listitem', has: by_role('button', name: 'Remove'))`. A list of roles matches any of them: `by_role(%w[button link], name: 'Checkout')`.
+- `by_role` finds elements inside open shadow roots, and accessible names include text shown there. `click` works on a button in a shadow root whose label comes from its host element.
+- Behavior change: a `by_role` locator that matched one element can now also match one in a shadow root and raise `AmbiguousMatch`. Add a `name:` or one of the new filters to pick one. `label:`, `text:` and css locators are unchanged.
+- Behavior change: an unknown option in a hand-written `{ role: [...] }` locator raises `ArgumentError`. Before, it was ignored.
+- Existing 4.x projects get this with `bundle update ruby_raider`. Tested in Chrome only.
+
 ### 4.2.2
 
 - `raider generate page`, `component` and `spec` write a `require_relative` that matches where the file goes. Before, files written with `--path`, into deeper folders or with nested names (`login/form`) did not load. Default locations produce the same files as before. A new spec requires the page that exists: `<page_path>/NAME_page` first, when `config/config.yml` sets `page_path`, then `page_objects/pages/NAME`.
