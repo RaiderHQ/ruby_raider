@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Filters</title></head>
+<body>
+<table id="people">
+  <tr id="p-head"><th>Name</th><th>Role</th></tr>
+  <tr id="p-ada"><td>Ada</td><td>Admin</td><td><button id="edit-ada">Edit</button></td></tr>
+  <tr id="p-bob"><td>Bob  <b>Lee</b></td><td>Guest</td><td><button id="edit-bob">Edit</button><i class="badge">New</i></td></tr>
+  <tr id="p-cyd"><td>Cyd</td><td>Guest</td><td><span style="display:none">Ada</span>
+    <select><option selected>Active</option><option>Bob Lee</option></select><textarea>Ada</textarea>
+    <script>/* Ada */</script></td></tr>
+</table>
+<ul id="cart"><li id="c-tea">Tea <a href="#t">Remove</a></li><li id="c-milk">Milk <button>Remove</button></li><li id="c-jam">Jam</li></ul>
+<div id="late"></div>
+
+<x-card id="card"><span id="slotted" slot="title">Slotted <button id="slotted-button">Help</button></span><button id="unslotted">Lost</button></x-card>
+<div aria-hidden="true"><x-card id="hidden-card"></x-card></div>
+<button id="after">Help after</button>
+<x-btn id="btn-host">Save order</x-btn>
+<x-btn id="covered-host">Covered order</x-btn>
+<main><article><x-head></x-head></article></main>
+<header id="page-header">Page</header>
+<div role="grid"><x-cell></x-cell></div>
+<x-list id="list-host"><li id="li-1">One <button id="li-help">Ask</button></li></x-list>
+<x-order id="order"><button id="mid">Mid</button></x-order>
+<ul id="texts">
+  <li id="t-br">Grace<br>Hopper</li>
+  <li id="t-input"><input type="submit" value="Delete it"></li>
+  <li id="t-details"><details><summary>More</summary>Secret part</details></li>
+  <li id="t-svg"><svg width="5" height="5"><title>Pencil</title></svg><video>No video here</video></li>
+  <li id="t-vis"><span style="visibility:hidden">Ghost <b style="visibility:visible">Solid</b></span></li>
+</ul>
+<table><tr id="hidden-row" hidden><td>Zed <button>Undo</button></td></tr></table>
+<script>
+  document.querySelectorAll('x-card').forEach(function (host) {
+    host.attachShadow({ mode: 'open' }).innerHTML =
+      '<ul><li id="in-shadow"><slot name="title">Fallback</slot> <x-inner id="inner"></x-inner></li></ul>';
+    host.shadowRoot.getElementById('inner').attachShadow({ mode: 'open' }).innerHTML =
+      '<button id="deep"><em>Deep</em> save</button><i class="badge"></i>';
+  });
+  function shadow(name, html) {
+    document.querySelectorAll(name).forEach(function (host) { host.attachShadow({ mode: 'open' }).innerHTML = html; });
+  }
+  shadow('x-btn', '<div style="position:relative;display:inline-block"><button class="in"><slot></slot></button></div>');
+  shadow('x-head', '<header>Card</header>');
+  shadow('x-cell', '<table><tr><td id="grid-td">x</td></tr></table>');
+  shadow('x-list', '<ul id="shadow-ul"><slot></slot></ul>');
+  shadow('x-order', '<button id="first">First</button><slot></slot><button id="last">Last</button>');
+  document.querySelector('#btn-host').shadowRoot.querySelector('button').addEventListener('click', function () {
+    document.body.setAttribute('data-saved', '1');
+  });
+  document.querySelector('#covered-host').shadowRoot.querySelector('div').insertAdjacentHTML('beforeend',
+    '<div id="veil" style="position:absolute;inset:0;background:#fff"></div>');
+</script>
+</body>
+</html>

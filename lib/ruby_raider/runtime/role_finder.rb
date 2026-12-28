@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'selenium-webdriver'
+require_relative 'by_role'
 
 module Raider
   # The in-page role engine and the query that calls it.
@@ -33,26 +34,11 @@ module Raider
       key.to_s == 'role'
     end
 
-    # Returns [role, symbol-keyed options] for a role locator, nil for any other.
+    # Returns [role or list of roles, symbol-keyed options] for a role locator, nil for any other.
     def self.parse(args)
       return unless role_args?(args)
 
-      value = args.size == 1 ? args.first.values.first : args[1]
-      role, options = value.is_a?(Array) ? value : [value, nil]
-      raise ArgumentError, 'role: needs a role name and an optional options Hash' unless options.nil? || options.is_a?(Hash)
-
-      options = (options || {}).transform_keys(&:to_sym)
-      raise ArgumentError, "role: name must be a String, got #{options[:name].class}" unless [NilClass, String].include?(options[:name].class)
-
-      token = validated(role)
-      RoleLocator.validated_level(token, options[:level])
-      [token, options]
-    end
-
-    def self.validated(role)
-      raise ArgumentError, "role: needs a role name, got #{role.inspect}" unless role.is_a?(String) || role.is_a?(Symbol)
-
-      RoleLocator.validated_role(role)
+      RoleLocator.read(args.size == 1 ? args.first.values.first : args[1])
     end
   end
 
@@ -74,8 +60,24 @@ module Raider
         'name' => options[:name],
         'exact' => options[:exact] ? true : false,
         'includeHidden' => options[:include_hidden] ? true : false,
-        'level' => options[:level]
+        'level' => options[:level],
+        **filters_js(options)
       }
+    end
+
+    # Only the filters in use, so a plain role query stays the same.
+    def filters_js(options)
+      { 'hasText' => options[:has_text], 'has' => nested_js(options[:has]), 'nth' => options[:nth] }.compact
+    end
+
+    def nested_js(locator)
+      return if locator.nil?
+
+      key, value = RoleLocator.locator_pair(locator)
+      return { 'css' => value } if key == 'css'
+
+      role, options = RoleLocator.read(value)
+      { 'role' => role, 'options' => options_js(options) }
     end
   end
 end
