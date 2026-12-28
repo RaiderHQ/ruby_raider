@@ -309,6 +309,7 @@ Generate an Azure Pipelines file instead of GitHub Actions (web projects only):
 raider new my_project -p framework:rspec automation:selenium ci:azure
 ```
 
+Each build shows its tests in the Azure Tests tab.
 Azure Pipelines for mobile (Appium) projects is not available yet: with `ci:azure` no pipeline file is generated and a notice is printed.
 Azure Repos ignores `pr:` triggers, so add the pipeline as a Build validation branch policy to get pull request builds.
 

@@ -875,6 +875,7 @@ Azure Pipelines template for mobile projects is not available yet. Use GitHub Ac
 `azure-pipelines.yml` runs the suite on `ubuntu-latest` and, on pull requests, comments the Raider results.
 
 - Create a pipeline from `azure-pipelines.yml`, then add `RAIDER_TOKEN` (mark it secret) and `RAIDER_ENDPOINT` as pipeline variables.
+- The Tests tab of each build lists every test, read from the `raider-results/junit.xml` that raider_reporter 1.1 or later writes. Quarantined tests show as not executed.
 - Contribute to pull requests: grant the pipeline's build service identity (`<Project> Build Service (<Organization>)`) the "Contribute to pull requests" permission on the repository, so `raider-reporter comment` can post the comment and status.
 - Azure Repos ignores `pr:` triggers. Add this pipeline as a Build validation branch policy so pull request builds (and the Raider comment) run.
 - Keep the `raider_comment` job in the same stage as the `tests` job.
