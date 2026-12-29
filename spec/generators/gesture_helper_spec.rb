@@ -8,7 +8,9 @@ require_relative '../../lib/ruby_raider/runtime'
 # Stands in for the Appium driver: only the calls the gestures make.
 class GestureDriver
   Rect = Struct.new(:x, :y, :width, :height)
-  Element = Struct.new(:id)
+  Element = Struct.new(:id, :visible) do
+    def displayed? = visible
+  end
 
   attr_reader :appium_device
 
@@ -47,7 +49,7 @@ end
 GesturePage.include(GestureHelper)
 
 describe 'gesture_helper template' do
-  let(:element) { GestureDriver::Element.new('el-1') }
+  let(:element) { GestureDriver::Element.new('el-1', true) }
   let(:driver) { GestureDriver.new(:android) }
   let(:page) { GesturePage.new(driver) }
 
@@ -59,8 +61,16 @@ describe 'gesture_helper template' do
       page.swipe('left')
     end
 
-    it 'scrolls an element with mobile: scroll and its id' do
-      expect(driver).to receive(:execute_script).with('mobile: scroll', { direction: 'down', element: 'el-1' })
+    # mobile: scroll focuses a field it starts on instead of scrolling, so a scroll is a swipe the other way.
+    { 'down' => 'up', 'up' => 'down', 'left' => 'right', 'right' => 'left' }.each do |scroll, swipe|
+      it "scrolls the screen #{scroll} by swiping it #{swipe}" do
+        expect(driver).to receive(:execute_script).with('mobile: swipe', { direction: swipe })
+        page.scroll(scroll)
+      end
+    end
+
+    it 'scrolls an element by swiping it the other way' do
+      expect(driver).to receive(:execute_script).with('mobile: swipe', { direction: 'up', element: 'el-1' })
       page.scroll(:down, element)
     end
   end
@@ -68,10 +78,25 @@ describe 'gesture_helper template' do
   context 'on Android' do
     let(:driver) { GestureDriver.new(:android) }
 
-    it 'swipes the screen with mobile: swipeGesture over the window rect' do
-      expect(driver).to receive(:execute_script)
-        .with('mobile: swipeGesture', { left: 0, top: 10, width: 400, height: 800, direction: 'up', percent: 0.75 })
+    def expect_gesture(command, arguments, keyboard: false)
+      allow(driver).to receive(:execute_script).with('mobile: isKeyboardShown').and_return(keyboard)
+      expect(driver).to receive(:execute_script).with(command, arguments)
+    end
+
+    it 'swipes the middle of the screen, away from the system gestures at the edges' do
+      expect_gesture('mobile: swipeGesture', { left: 80, top: 170, width: 240, height: 480, direction: 'up', percent: 1.0 })
       page.swipe('up')
+    end
+
+    it 'scrolls the middle of the screen too' do
+      expect_gesture('mobile: scrollGesture', { left: 80, top: 170, width: 240, height: 480, direction: 'down', percent: 1.0 })
+      page.scroll('down')
+    end
+
+    it 'stays above an open keyboard, where a drag would type' do
+      expect_gesture('mobile: scrollGesture', { left: 80, top: 170, width: 240, height: 240, direction: 'down', percent: 1.0 },
+                     keyboard: true)
+      page.scroll('down')
     end
 
     it 'scrolls an element with mobile: scrollGesture and its element id' do
@@ -91,6 +116,9 @@ describe 'gesture_helper template' do
     let(:locator) { { accessibility_id: 'footer' } }
 
     let(:driver) { GestureDriver.new(:android) }
+    let(:scrolls) { [] }
+
+    before { allow(driver).to receive(:execute_script).and_return(false) }
 
     it 'returns the element without scrolling when it is already there' do
       allow(driver).to receive(:find_element).with(locator).and_return(element)
@@ -108,16 +136,40 @@ describe 'gesture_helper template' do
 
         element
       end
-      expect(driver).to receive(:execute_script).twice
+      expect(driver).to receive(:execute_script).with('mobile: scrollGesture', anything).twice
       expect(page.scroll_to(locator, direction: 'up')).to eq(element)
       expect(immediate).to eq([true, true, true])
     end
 
+    it 'scrolls on to an element that is found but not visible, as iOS finds those off the screen' do
+      element.visible = false
+      allow(driver).to receive(:find_element).with(locator).and_return(element)
+      expect(driver).to receive(:execute_script).with('mobile: scrollGesture', anything).twice do
+        scrolls << :scroll
+        element.visible = scrolls.size == 2
+      end
+      expect(page.scroll_to(locator)).to eq(element)
+    end
+
+    it 'fails when the element is found but never visible' do
+      element.visible = false
+      allow(driver).to receive(:find_element).with(locator).and_return(element)
+      expect { page.scroll_to(locator, max_scrolls: 2) }
+        .to raise_error(Selenium::WebDriver::Error::NoSuchElementError, /footer.*on the screen after 2 scrolls/)
+    end
+
+    it 'looks again when the element went stale during a scroll' do
+      stale = GestureDriver::Element.new('el-0')
+      stale.define_singleton_method(:displayed?) { raise Selenium::WebDriver::Error::StaleElementReferenceError, 'stale' }
+      allow(driver).to receive(:find_element).with(locator).and_return(stale, element)
+      expect(page.scroll_to(locator)).to eq(element)
+    end
+
     it 'gives up after max_scrolls and names the locator' do
       allow(driver).to receive(:find_element).and_raise(Selenium::WebDriver::Error::NoSuchElementError, 'gone')
-      expect(driver).to receive(:execute_script).exactly(3).times
+      expect(driver).to receive(:execute_script).with('mobile: scrollGesture', anything).exactly(3).times
       expect { page.scroll_to(locator, max_scrolls: 3) }
-        .to raise_error(Selenium::WebDriver::Error::NoSuchElementError, /accessibility_id.*footer.*after 3 scrolls/)
+        .to raise_error(Selenium::WebDriver::Error::NoSuchElementError, /accessibility_id.*footer.*on the screen after 3 scrolls/)
     end
   end
 end

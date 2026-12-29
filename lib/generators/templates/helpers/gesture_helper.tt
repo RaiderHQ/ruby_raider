@@ -19,32 +19,44 @@ module GestureHelper
     Gesture.new(driver, :scroll, direction).perform(element)
   end
 
-  # Scrolls the screen between single attempts to find the element, up to max_scrolls times.
+  # Scrolls the screen until the element is on it, up to max_scrolls times. iOS also finds elements that are
+  # still off the screen, so being found is not enough.
   def scroll_to(locator, direction: 'down', max_scrolls: 10)
     gesture = Gesture.new(driver, :scroll, direction)
-    scrolls = 0
-    begin
-      Raider::Wait.immediately { driver.find_element(locator) }
-    rescue Selenium::WebDriver::Error::NoSuchElementError
-      if scrolls >= max_scrolls
-        raise Selenium::WebDriver::Error::NoSuchElementError,
-              "unable to locate #{Raider::Locator.describe([locator])} after #{scrolls} scrolls"
-      end
-
-      gesture.perform(nil)
-      scrolls += 1
-      retry
+    (0..max_scrolls).each do |scrolls|
+      gesture.perform(nil) if scrolls.positive?
+      element = on_screen(locator)
+      return element if element
     end
+
+    raise Selenium::WebDriver::Error::NoSuchElementError,
+          "unable to locate #{Raider::Locator.describe([locator])} on the screen after #{max_scrolls} scrolls"
   end
 
-  # A swipe or scroll through the platform's own mobile: command, as appium_lib issues them.
+  # The element when it is there and visible now, or nil.
+  def on_screen(locator)
+    element = Raider::Wait.immediately { driver.find_element(locator) }
+    element if element.displayed?
+  rescue Selenium::WebDriver::Error::NoSuchElementError, Selenium::WebDriver::Error::StaleElementReferenceError
+    nil
+  end
+  private :on_screen
+
+  # A swipe or scroll through the platform's own mobile: command. On iOS a scroll is a swipe the other way:
+  # mobile: scroll presses before it drags slowly, so a drag that starts on a field focuses it instead of scrolling.
   class Gesture
     DIRECTIONS = %w[up down left right].freeze
     COMMANDS = {
-      ios: { swipe: 'mobile: swipe', scroll: 'mobile: scroll' }.freeze,
+      ios: { swipe: 'mobile: swipe', scroll: 'mobile: swipe' }.freeze,
       android: { swipe: 'mobile: swipeGesture', scroll: 'mobile: scrollGesture' }.freeze
     }.freeze
+    OPPOSITE = { 'up' => 'down', 'down' => 'up', 'left' => 'right', 'right' => 'left' }.freeze
     PERCENT = 0.75
+    # Android starts a gesture at the edge of its area, and the edges of the screen belong to the system: home at
+    # the bottom, notifications at the top, back at the sides. So whole-screen gestures stay in the middle, and
+    # above the keyboard when it is open, where a drag would type.
+    MIDDLE = { left: 0.2, top: 0.2, width: 0.6, height: 0.6 }.freeze
+    ABOVE_KEYBOARD = MIDDLE.merge(height: 0.3).freeze
 
     def initialize(driver, kind, direction)
       @driver = driver
@@ -54,6 +66,8 @@ module GestureHelper
 
       @direction = direction.to_s
       raise ArgumentError, "direction must be up, down, left or right; got #{direction.inspect}" unless DIRECTIONS.include?(@direction)
+
+      @direction = OPPOSITE.fetch(@direction) if @device == :ios && kind == :scroll
     end
 
     # element: the raw element to act on, or nil for the whole screen.
@@ -66,13 +80,15 @@ module GestureHelper
     def arguments(element)
       return { direction: @direction, element: element&.id }.compact if @device == :ios
 
-      area = element ? { elementId: element.id } : screen
-      area.merge(direction: @direction, percent: PERCENT)
+      area = element ? { elementId: element.id, percent: PERCENT } : screen.merge(percent: 1.0)
+      area.merge(direction: @direction)
     end
 
     def screen
       rect = @driver.window_rect
-      { left: rect.x, top: rect.y, width: rect.width, height: rect.height }
+      part = @driver.execute_script('mobile: isKeyboardShown') ? ABOVE_KEYBOARD : MIDDLE
+      { left: rect.x + (rect.width * part[:left]).round, top: rect.y + (rect.height * part[:top]).round,
+        width: (rect.width * part[:width]).round, height: (rect.height * part[:height]).round }
     end
   end
 end

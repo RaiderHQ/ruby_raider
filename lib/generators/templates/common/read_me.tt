@@ -460,10 +460,10 @@ scroll_to({ accessibility_id: 'footer' }).click
 ```
 
 - `swipe(direction, element = nil)` and `scroll(direction, element = nil)` take `'up'`, `'down'`, `'left'` or `'right'`. With
-  an element they act on it; without one, on the whole screen.
-- `scroll_to(locator)` looks for the element without waiting, scrolls the screen and looks again, up to `max_scrolls`
-  times (10), then fails. Change the direction with `direction: 'up'`. It returns the element, so `scroll_to(...).click`
-  works. An element that appears late near the top can be scrolled past, so first wait for something on the screen.
+  an element they act on it; without one, on the middle of the screen, away from the system gestures at its edges.
+- `scroll_to(locator)` looks for the element without waiting, scrolls the screen and looks again until it is visible, up to
+  `max_scrolls` times (10), then fails. An open keyboard can hide the element, so close it first. Change the
+  direction with `direction: 'up'`. It returns the element, so `scroll_to(...).click` works. An element that appears late near the top can be scrolled past, so first wait for something on the screen.
 - `hide_keyboard`, `back` and the other Appium commands are on `driver`, and do not wait.
 <%- end -%>
 
