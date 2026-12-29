@@ -422,7 +422,7 @@ The shape is the same for every matcher: `expect { <%= mobile? ? 'pdp_page.add_t
 
 | Matcher | Passes when |
 |---------|-------------|
-| `have_text('Save')` | the text contains it (`exact: true` for all of it); a Regexp works too<%= mobile? ? '. On Android an element without text, such as an icon button, is read by its content description; text views and text fields are not' : '' %> |
+| `have_text('Save')` | the text contains it (`exact: true` for all of it); a Regexp works too<%= mobile? ? '. On Android an element without text, such as an icon button, is read by its content description; text views and text fields are not. A field that shows its placeholder has no text' : '' %> |
 | `have_value('Ann')` | <%= mobile? ? "the field holds it. A field that shows only its placeholder is empty: `have_value('')`. Android before 8.0 cannot tell, so there the placeholder is the value" : "the field's `value` equals it" %> |
 | `have_attribute('type', 'text')` | the attribute equals it; with no value, the attribute is present |
 | `be_visible`, `be_hidden` | the element is displayed, or is not displayed or not there |
@@ -472,16 +472,18 @@ scroll_to({ accessibility_id: 'footer' }).click
 
 - `swipe(direction, element = nil)` and `scroll(direction, element = nil)` take `'up'`, `'down'`, `'left'` or `'right'`. With
   an element they act on it; without one, on the middle of the screen, away from the system gestures at the edges. Only
-  an iOS swipe takes the whole app. One scroll moves a little over half a screen. Inside an element, an iOS scroll is a
-  quick swipe that can skip rows.
+  an iOS swipe takes the whole app. On Android the gesture stays inside the largest list on the screen. One scroll moves
+  a little over half a screen, or less in a short list. Inside an element, an iOS scroll is a quick swipe that can skip
+  rows.
 - With the keyboard open, Android closes it before a gesture on the screen: it sends Escape and then Back if the keyboard
   is still there, so on a slow emulator the app can go back a screen. iOS often cannot close it, so there the gesture stays
   above the keyboard and a scroll moves about a quarter of a screen.
 - `scroll_to(locator)` looks for the element without waiting, scrolls the screen and looks again until it is visible.
   It gives up after 15 scrolls, about eight screens; `max_scrolls: 5` sets another number. Change the direction
   with `direction: 'up'`. It returns the element, so `scroll_to(...).click` works.
-- On iOS an open keyboard can hide the element, so close it first. An element that appears late near the top can be scrolled
-  past, so first wait for something on the screen.
+- An element behind the iOS keyboard does not count as visible, and the error says that the keyboard covers it. Android
+  closes the keyboard before it looks.
+- An element that appears late near the top can be scrolled past, so first wait for something on the screen.
 - `hide_keyboard`, `back` and the other Appium commands are on `driver`, and do not wait.
 <%- end -%>
 

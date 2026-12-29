@@ -62,14 +62,15 @@ module GestureHelper
       @driver.driver.within_context('NATIVE_APP') { ios? ? on_ios_screen : on_android_screen }
     end
 
-    # Scrolls until the element is visible. iOS also finds elements that are still off the screen, so being found
-    # is not enough.
+    # Scrolls until nothing keeps the element from being used. iOS also finds elements that are still off the screen,
+    # so being found is not enough. Android calls an element behind the keyboard visible, so the keyboard closes first.
     def reach(locator, max_scrolls)
+      keyboard_stays? unless ios?
       scrolls = 0
       loop do
-        element, visible = look_for(locator)
-        return element if visible
-        raise not_reached(locator, element, scrolls) if scrolls >= max_scrolls
+        element, problem = look_for(locator)
+        return element unless problem
+        raise not_reached(problem, scrolls) if scrolls >= max_scrolls
 
         perform(nil)
         scrolls += 1
@@ -91,16 +92,37 @@ module GestureHelper
     end
 
     def look_for(locator)
+      name = Raider::Locator.describe([locator])
       element = Raider::Wait.immediately { @driver.find_element(locator) }
-      [element, element.displayed?]
+      return [element, "found #{name}, but the keyboard covers it"] if covered?(element)
+
+      [element, element.displayed? ? nil : "found #{name}, but it was not visible"]
     rescue Selenium::WebDriver::Error::NoSuchElementError, Selenium::WebDriver::Error::StaleElementReferenceError
-      [nil, false]
+      [nil, "unable to locate #{name}"]
     end
 
-    def not_reached(locator, element, scrolls)
-      name = Raider::Locator.describe([locator])
-      problem = element ? "found #{name}, but it was not visible" : "unable to locate #{name}"
+    def not_reached(problem, scrolls)
       Selenium::WebDriver::Error::NoSuchElementError.new("#{problem} after #{scrolls} scrolls")
+    end
+
+    # iOS taps the middle of an element, so behind the keyboard it would press a key.
+    def covered?(element)
+      return false unless ios? && @driver.driver.current_context == 'NATIVE_APP' && keyboard?
+
+      screen = @driver.window_rect
+      rect = element.rect
+      (keyboard_top(screen)..screen.height).cover?(rect.y + (rect.height / 2))
+    end
+
+    # The top of the keyboard or of the bar above it. In landscape iOS gives the keyboard's bounds turned, so its short
+    # side is its height.
+    def keyboard_top(screen)
+      limit = screen.height * ABOVE_KEYBOARD.end
+      bars = Raider::Wait.immediately do
+        @driver.find_elements(predicate: "type == 'XCUIElementTypeKeyboard' OR type == 'XCUIElementTypeToolbar'")
+      end
+      tops = bars.map(&:rect).map { |bar| bar.height > bar.width ? screen.height - bar.width : bar.y }
+      tops.select { |top| top > limit }.min || limit
     end
 
     def keyboard?
@@ -130,11 +152,27 @@ module GestureHelper
     # stays above it.
     def on_android_screen
       rows = keyboard_stays? ? ABOVE_KEYBOARD : MIDDLE
-      rect = @driver.window_rect
-      @driver.execute_script(command, { left: along(rect.x, rect.width, MIDDLE.begin), top: along(rect.y, rect.height, rows.begin),
-                                        width: (rect.width * (MIDDLE.end - MIDDLE.begin)).round,
-                                        height: (rect.height * (rows.end - rows.begin)).round,
+      screen = @driver.window_rect
+      list = largest_list || screen
+      left, right = overlap(span(screen.x, screen.width, MIDDLE), [list.x, list.x + list.width])
+      top, bottom = overlap(span(screen.y, screen.height, rows), [list.y, list.y + list.height])
+      @driver.execute_script(command, { left: left, top: top, width: right - left, height: bottom - top,
                                         direction: @direction, percent: 1.0 })
+    end
+
+    # A drag that starts on a header above the list does nothing, and one longer than the list skips rows.
+    def largest_list
+      lists = Raider::Wait.immediately { @driver.find_elements(uiautomator: 'new UiSelector().scrollable(true)') }
+      lists.map(&:rect).max_by { |rect| rect.width * rect.height }
+    rescue Selenium::WebDriver::Error::StaleElementReferenceError
+      nil
+    end
+
+    # The part of the area that is on the list, or the whole area when none is.
+    def overlap(area, list)
+      low = [area.first, list.first].max
+      high = [area.last, list.last].min
+      low < high ? [low, high] : area
     end
 
     # iOS often cannot close the keyboard, so a gesture stays above it.
@@ -154,6 +192,10 @@ module GestureHelper
         column, row = sideways ? [share, rows.minmax.sum / 2] : [0.5, share]
         [along(rect.x, rect.width, column), along(rect.y, rect.height, row)]
       end
+    end
+
+    def span(start, length, shares)
+      shares.minmax.map { |share| along(start, length, share) }
     end
 
     def along(start, length, share)

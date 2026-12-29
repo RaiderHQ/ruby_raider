@@ -43,6 +43,8 @@ class GestureDriver
     @contexts << :back
   end
 
+  def current_context = 'NATIVE_APP'
+
   # The points of each drag, without the actions around them.
   def points
     @drags.map { |fingers| fingers.first[:actions].filter_map { |action| action.values_at('x', 'y') if action['x'] } }
@@ -51,6 +53,8 @@ class GestureDriver
   def execute_script(*); end
 
   def find_element(*); end
+
+  def find_elements(*) = []
 end
 
 class GesturePage
@@ -215,6 +219,45 @@ describe 'gesture_helper template' do
       expect(driver.contexts).to eq(['NATIVE_APP', :back])
     end
 
+    context 'with a list that covers a part of the screen' do
+      def list(*sides)
+        instance_double(Selenium::WebDriver::Element, rect: GestureDriver::Rect.new(*sides))
+      end
+
+      before { driver.window_rect = GestureDriver::Rect.new(0, 0, 800, 400) }
+
+      it 'stays inside the largest list, as a drag on the header above it does nothing' do
+        waits = []
+        allow(driver).to receive(:find_elements).with({ uiautomator: 'new UiSelector().scrollable(true)' }) do
+          waits << Raider::Wait.immediate?
+          [list(0, 100, 800, 40), list(0, 100, 800, 200)]
+        end
+        expect_gesture('mobile: scrollGesture', { left: 160, top: 100, width: 480, height: 200, direction: 'up', percent: 1.0 })
+        page.scroll('up')
+        expect(waits).to eq([true])
+      end
+
+      it 'stays in the middle of the screen when the list is larger' do
+        allow(driver).to receive(:find_elements).and_return([list(0, 20, 800, 380)])
+        expect_gesture('mobile: swipeGesture', { left: 160, top: 80, width: 480, height: 240, direction: 'down', percent: 1.0 })
+        page.swipe('down')
+      end
+
+      it 'takes the middle of the screen when the list is outside it' do
+        allow(driver).to receive(:find_elements).and_return([list(0, 340, 800, 60)])
+        expect_gesture('mobile: scrollGesture', { left: 160, top: 80, width: 480, height: 240, direction: 'down', percent: 1.0 })
+        page.scroll('down')
+      end
+
+      it 'takes the middle of the screen when the list goes away while it is measured' do
+        gone = instance_double(Selenium::WebDriver::Element)
+        allow(gone).to receive(:rect).and_raise(Selenium::WebDriver::Error::StaleElementReferenceError, 'stale')
+        allow(driver).to receive(:find_elements).and_return([gone])
+        expect_gesture('mobile: scrollGesture', { left: 160, top: 80, width: 480, height: 240, direction: 'down', percent: 1.0 })
+        page.scroll('down')
+      end
+    end
+
     it 'uses the middle of a landscape screen without a keyboard' do
       driver.window_rect = GestureDriver::Rect.new(0, 0, 800, 400)
       expect_gesture('mobile: scrollGesture', { left: 160, top: 80, width: 480, height: 240, direction: 'down', percent: 1.0 })
@@ -249,8 +292,72 @@ describe 'gesture_helper template' do
 
     it 'returns the element without scrolling when it is already there' do
       allow(driver).to receive(:find_element).with(locator).and_return(element)
-      expect(driver).not_to receive(:execute_script)
+      expect(driver).not_to receive(:execute_script).with('mobile: scrollGesture', anything)
       expect(page.scroll_to(locator)).to eq(element)
+    end
+
+    it 'closes an Android keyboard before it looks, as an element behind it counts as visible' do
+      allow(driver).to receive(:execute_script).with('mobile: isKeyboardShown').and_return(true)
+      expect(driver).to receive(:execute_script).with('mobile: hideKeyboard').ordered
+      expect(driver).to receive(:find_element).with(locator).ordered.and_return(element)
+      page.scroll_to(locator)
+    end
+
+    context 'with the iOS keyboard open' do
+      let(:driver) { GestureDriver.new(:ios) }
+      let(:bars) { [GestureDriver::Rect.new(0, 500, 400, 40), GestureDriver::Rect.new(0, 540, 400, 250)] }
+
+      def row_at(top, visible: true)
+        instance_double(Selenium::WebDriver::Element, displayed?: visible, rect: GestureDriver::Rect.new(0, top, 400, 20))
+      end
+
+      before do
+        driver.window_rect = GestureDriver::Rect.new(0, 0, 400, 800)
+        allow(driver).to receive(:execute_script).with('mobile: isKeyboardShown').and_return(true)
+        allow(driver).to receive(:find_elements) { bars.map { |rect| instance_double(Selenium::WebDriver::Element, rect: rect) } }
+        allow(driver).to receive(:find_element).with(locator).and_return(row_at(600))
+      end
+
+      it 'scrolls on to an element behind the keyboard or the bar above it' do
+        above = row_at(489)
+        allow(driver).to receive(:find_element).with(locator).and_return(row_at(600), row_at(490), above)
+        expect(page.scroll_to(locator)).to eq(above)
+        expect(driver.drags.size).to eq(2)
+      end
+
+      it 'says that the keyboard covers the element' do
+        [row_at(600), row_at(600, visible: false)].each do |hidden|
+          allow(driver).to receive(:find_element).with(locator).and_return(hidden)
+          expect { page.scroll_to(locator, max_scrolls: 1) }
+            .to raise_error(Selenium::WebDriver::Error::NoSuchElementError, /\Afound .*footer.*, but the keyboard covers it after 1 scrolls/)
+        end
+      end
+
+      it 'does not blame the keyboard for an element below the screen' do
+        allow(driver).to receive(:find_element).with(locator).and_return(row_at(900, visible: false))
+        expect { page.scroll_to(locator, max_scrolls: 0) }.to raise_error(/but it was not visible/)
+      end
+
+      it 'takes the short side of the keyboard in landscape, where iOS turns its bounds' do
+        driver.window_rect = GestureDriver::Rect.new(0, 0, 800, 400)
+        bars.replace([GestureDriver::Rect.new(2, 75, 160, 720)])
+        above = row_at(229)
+        allow(driver).to receive(:find_element).with(locator).and_return(row_at(230), above)
+        expect(page.scroll_to(locator)).to eq(above)
+      end
+
+      it 'keeps to the part where it drags when it cannot find the keyboard' do
+        bars.clear
+        above = row_at(309)
+        allow(driver).to receive(:find_element).with(locator).and_return(row_at(310), above)
+        expect(page.scroll_to(locator)).to eq(above)
+      end
+
+      it 'leaves the elements of a web page alone, as a click on them does not tap the screen' do
+        allow(driver).to receive(:current_context).and_return('WEBVIEW_1')
+        page.scroll_to(locator)
+        expect(driver.drags).to be_empty
+      end
     end
 
     it 'scrolls between tries until the element appears' do
