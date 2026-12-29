@@ -27,7 +27,7 @@ module GestureHelper
 
   # A swipe or scroll through the platform's own mobile: command, or a drag for what iOS has no safe command for:
   # its mobile: scroll focuses a field it starts on and types on an open keyboard, and its swipe flicks past content.
-  # :reek:TooManyConstants { max_constants: 6 }
+  # :reek:TooManyConstants { max_constants: 9 }
   class Gesture
     DIRECTIONS = %w[up down left right].freeze
     COMMANDS = {
@@ -41,6 +41,12 @@ module GestureHelper
     MIDDLE = (0.2..0.8).freeze
     # The rows above a keyboard and its toolbar, in portrait and landscape.
     ABOVE_KEYBOARD = (0.15..0.4).freeze
+    # As far as a gesture may go for a list that is mostly outside the middle, without starting a system gesture.
+    INSIDE_EDGES = (0.1..0.9).freeze
+    # The smallest part of the screen that is worth a drag.
+    SMALLEST_DRAG = 0.05
+    # iOS leaves the keyboard's top margin out of its bounds, so its bar ends up to this many points above them.
+    KEYBOARD_MARGIN = 40
 
     def initialize(driver, kind, direction)
       @driver = driver
@@ -63,9 +69,9 @@ module GestureHelper
     end
 
     # Scrolls until nothing keeps the element from being used. iOS also finds elements that are still off the screen,
-    # so being found is not enough. Android calls an element behind the keyboard visible, so the keyboard closes first.
+    # so being found is not enough.
     def reach(locator, max_scrolls)
-      keyboard_stays? unless ios?
+      uncover(locator) unless ios?
       scrolls = 0
       loop do
         element, problem = look_for(locator)
@@ -94,7 +100,7 @@ module GestureHelper
     def look_for(locator)
       name = Raider::Locator.describe([locator])
       element = Raider::Wait.immediately { @driver.find_element(locator) }
-      return [element, "found #{name}, but the keyboard covers it"] if covered?(element)
+      return [element, "found #{name}, but the keyboard covers it"] if covered?(element, locator)
 
       [element, element.displayed? ? nil : "found #{name}, but it was not visible"]
     rescue Selenium::WebDriver::Error::NoSuchElementError, Selenium::WebDriver::Error::StaleElementReferenceError
@@ -105,24 +111,61 @@ module GestureHelper
       Selenium::WebDriver::Error::NoSuchElementError.new("#{problem} after #{scrolls} scrolls")
     end
 
-    # iOS taps the middle of an element, so behind the keyboard it would press a key.
-    def covered?(element)
-      return false unless ios? && @driver.driver.current_context == 'NATIVE_APP' && keyboard?
+    # Android calls an element behind the keyboard visible, so the keyboard closes first. It stays open for an element
+    # plainly above it, as closing it also closes suggestions.
+    def uncover(locator)
+      keyboard_stays? if keyboard? && !above_android_keyboard?(locator)
+    end
+
+    # In landscape the keyboard can cover the whole app, and in a web page positions are not those of the screen.
+    def above_android_keyboard?(locator)
+      screen = @driver.window_rect
+      return false if screen.width > screen.height || !native?
+
+      element, problem = look_for(locator)
+      return false if problem
+
+      rect = element.rect
+      rect.y + rect.height <= screen.height * ABOVE_KEYBOARD.end
+    rescue Selenium::WebDriver::Error::StaleElementReferenceError
+      false
+    end
+
+    def native?
+      @driver.driver.current_context == 'NATIVE_APP'
+    end
+
+    # iOS taps the middle of an element, so behind the keyboard it would press a key. A button of the bar above the
+    # keyboard is not behind it.
+    def covered?(element, locator)
+      return false unless ios? && native? && keyboard?
 
       screen = @driver.window_rect
       rect = element.rect
-      (keyboard_top(screen)..screen.height).cover?(rect.y + (rect.height / 2))
+      top, parts = ios_keyboard(screen)
+      return false unless (top..screen.height).cover?(rect.y + (rect.height / 2))
+
+      Raider::Wait.immediately { parts.none? { |part| part.find_elements(locator).any? { |inner| inner.rect == rect } } }
     end
 
-    # The top of the keyboard or of the bar above it. In landscape iOS gives the keyboard's bounds turned, so its short
-    # side is its height.
-    def keyboard_top(screen)
-      limit = screen.height * ABOVE_KEYBOARD.end
-      bars = Raider::Wait.immediately do
-        @driver.find_elements(predicate: "type == 'XCUIElementTypeKeyboard' OR type == 'XCUIElementTypeToolbar'")
-      end
-      tops = bars.map(&:rect).map { |bar| bar.height > bar.width ? screen.height - bar.width : bar.y }
-      tops.select { |top| top > limit }.min || limit
+    # The top of the keyboard with the bar above it, and both elements. Other toolbars belong to the app.
+    def ios_keyboard(screen)
+      keyboard = ios_elements('Keyboard').first
+      return [screen.height * ABOVE_KEYBOARD.end, []] unless keyboard
+
+      top = top_of(keyboard.rect, screen)
+      bars = ios_elements('Toolbar').map { |bar| [bar.rect, bar] }
+      bars.select! { |rect, _| (rect.y + rect.height - top).abs <= KEYBOARD_MARGIN }
+      [[top, *bars.map { |rect, _| rect.y }].min, [keyboard, *bars.map(&:last)]]
+    end
+
+    # In landscape iOS gives the keyboard's bounds turned, so its short side is its height.
+    def top_of(keyboard, screen)
+      keyboard.height > keyboard.width ? screen.height - keyboard.width : keyboard.y
+    end
+
+    def ios_elements(type)
+      Raider::Wait.immediately { @driver.find_elements(class_name: "XCUIElementType#{type}") }
     end
 
     def keyboard?
@@ -151,28 +194,45 @@ module GestureHelper
     # Android closes an open keyboard first, as it can cover the whole app in landscape. If that fails, the gesture
     # stays above it.
     def on_android_screen
-      rows = keyboard_stays? ? ABOVE_KEYBOARD : MIDDLE
+      stays = keyboard_stays?
       screen = @driver.window_rect
-      list = largest_list || screen
-      left, right = overlap(span(screen.x, screen.width, MIDDLE), [list.x, list.x + list.width])
-      top, bottom = overlap(span(screen.y, screen.height, rows), [list.y, list.y + list.height])
+      middle = area(screen, MIDDLE, stays ? ABOVE_KEYBOARD : MIDDLE)
+      widest = area(screen, INSIDE_EDGES, stays ? ABOVE_KEYBOARD : INSIDE_EDGES)
+      (left, right), (top, bottom) = roomiest(middle, widest, screen) || middle
       @driver.execute_script(command, { left: left, top: top, width: right - left, height: bottom - top,
                                         direction: @direction, percent: 1.0 })
     end
 
-    # A drag that starts on a header above the list does nothing, and one longer than the list skips rows.
-    def largest_list
+    # The part of a list to drag in, from the list with the most room. A drag that starts on a header above the list
+    # does nothing, and one longer than the list skips rows.
+    def roomiest(middle, widest, screen)
+      smallest = [screen.width, screen.height].map { |length| length * SMALLEST_DRAG }
+      parts = android_lists.map { |list| middle.zip(widest, list, smallest).map { |sides| part(*sides) } }
+      parts.select(&:all?).max_by { |sides| sides.map { |low, high| high - low }.reduce(:*) }
+    end
+
+    # Other drivers may not know the uiautomator locator.
+    def android_lists
       lists = Raider::Wait.immediately { @driver.find_elements(uiautomator: 'new UiSelector().scrollable(true)') }
-      lists.map(&:rect).max_by { |rect| rect.width * rect.height }
-    rescue Selenium::WebDriver::Error::StaleElementReferenceError
+      lists.map { |list| area(list.rect, 0..1, 0..1) }
+    rescue Selenium::WebDriver::Error::StaleElementReferenceError, Selenium::WebDriver::Error::InvalidSelectorError
+      []
+    end
+
+    # What one side of a list shares with the middle, or with the widest area when that is less than a quarter of the
+    # middle. Nil when there is too little of either.
+    def part(middle, widest, list, smallest)
+      quarter = (middle.last - middle.first) / 4.0
+      [[middle, quarter], [widest, smallest]].each do |side, least|
+        low, high = side.zip(list).then { |starts, stops| [starts.max, stops.min] }
+        return [low, high] if high - low >= least
+      end
       nil
     end
 
-    # The part of the area that is on the list, or the whole area when none is.
-    def overlap(area, list)
-      low = [area.first, list.first].max
-      high = [area.last, list.last].min
-      low < high ? [low, high] : area
+    # The left and right, and the top and bottom, of these shares of a rectangle.
+    def area(rect, columns, rows)
+      [span(rect.x, rect.width, columns), span(rect.y, rect.height, rows)]
     end
 
     # iOS often cannot close the keyboard, so a gesture stays above it.

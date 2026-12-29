@@ -243,8 +243,8 @@ describe 'gesture_helper template' do
         page.swipe('down')
       end
 
-      it 'takes the middle of the screen when the list is outside it' do
-        allow(driver).to receive(:find_elements).and_return([list(0, 340, 800, 60)])
+      it 'takes the middle of the screen when the list is too small to drag in' do
+        allow(driver).to receive(:find_elements).and_return([list(0, 341, 800, 59), list(785, 0, 15, 400)])
         expect_gesture('mobile: scrollGesture', { left: 160, top: 80, width: 480, height: 240, direction: 'down', percent: 1.0 })
         page.scroll('down')
       end
@@ -254,6 +254,49 @@ describe 'gesture_helper template' do
         allow(gone).to receive(:rect).and_raise(Selenium::WebDriver::Error::StaleElementReferenceError, 'stale')
         allow(driver).to receive(:find_elements).and_return([gone])
         expect_gesture('mobile: scrollGesture', { left: 160, top: 80, width: 480, height: 240, direction: 'down', percent: 1.0 })
+        page.scroll('down')
+      end
+
+      it 'takes the middle of the screen with a driver that refuses the uiautomator locator' do
+        allow(driver).to receive(:find_elements).and_raise(Selenium::WebDriver::Error::InvalidSelectorError, 'not supported')
+        expect_gesture('mobile: scrollGesture', { left: 160, top: 80, width: 480, height: 240, direction: 'down', percent: 1.0 })
+        page.scroll('down')
+      end
+
+      # Each list has little or nothing in the middle of the screen: 216..864 by 468..1872.
+      { 'at the top' => [[0, 150, 1080, 330], { left: 216, top: 234, width: 648, height: 246 }],
+        'at the bottom' => [[0, 1850, 1080, 490], { left: 216, top: 1850, width: 648, height: 256 }],
+        'at the left' => [[0, 0, 230, 2340], { left: 108, top: 468, width: 122, height: 1404 }],
+        'at the right' => [[850, 0, 230, 2340], { left: 850, top: 468, width: 122, height: 1404 }] }.each do |place, (sides, area)|
+        it "drags in a list #{place}, away from the system gestures" do
+          driver.window_rect = GestureDriver::Rect.new(0, 0, 1080, 2340)
+          allow(driver).to receive(:find_elements).and_return([list(*sides)])
+          expect_gesture('mobile: scrollGesture', area.merge(direction: 'down', percent: 1.0))
+          page.scroll('down')
+        end
+      end
+
+      it 'keeps to the part in the middle when that is a quarter of it' do
+        driver.window_rect = GestureDriver::Rect.new(0, 0, 1000, 1000)
+        allow(driver).to receive(:find_elements).and_return([list(0, 650, 350, 350)])
+        expect_gesture('mobile: scrollGesture', { left: 200, top: 650, width: 150, height: 150, direction: 'down', percent: 1.0 })
+        page.scroll('down')
+      end
+
+      it 'takes the list with the most room, not the largest one' do
+        driver.window_rect = GestureDriver::Rect.new(0, 0, 1080, 2340)
+        allow(driver).to receive(:find_elements).and_return([list(0, 1850, 1080, 2000), list(0, 600, 1080, 900)])
+        expect_gesture('mobile: scrollGesture', { left: 216, top: 600, width: 648, height: 900, direction: 'down', percent: 1.0 })
+        page.scroll('down')
+      end
+
+      it 'stays above a keyboard that does not close' do
+        driver.window_rect = GestureDriver::Rect.new(0, 0, 1080, 2340)
+        allow(driver).to receive(:find_elements).and_return([list(0, 800, 1080, 1500)])
+        allow(driver).to receive(:execute_script).with('mobile: isKeyboardShown').and_return(true)
+        allow(driver).to receive(:execute_script).with('mobile: hideKeyboard')
+                                                 .and_raise(Selenium::WebDriver::Error::UnknownError, 'cannot be hidden')
+        expect(driver).to receive(:execute_script).with('mobile: scrollGesture', hash_including(top: 800, height: 136)).ordered
         page.scroll('down')
       end
     end
@@ -296,16 +339,65 @@ describe 'gesture_helper template' do
       expect(page.scroll_to(locator)).to eq(element)
     end
 
-    it 'closes an Android keyboard before it looks, as an element behind it counts as visible' do
-      allow(driver).to receive(:execute_script).with('mobile: isKeyboardShown').and_return(true)
-      expect(driver).to receive(:execute_script).with('mobile: hideKeyboard').ordered
-      expect(driver).to receive(:find_element).with(locator).ordered.and_return(element)
-      page.scroll_to(locator)
+    context 'with the Android keyboard open' do
+      def field_at(top, visible: true)
+        instance_double(Selenium::WebDriver::Element, displayed?: visible, rect: GestureDriver::Rect.new(0, top, 400, 20))
+      end
+
+      before do
+        driver.window_rect = GestureDriver::Rect.new(0, 0, 400, 800)
+        allow(driver).to receive(:execute_script).with('mobile: isKeyboardShown').and_return(true)
+      end
+
+      it 'leaves it open for an element plainly above it, as closing it also closes suggestions' do
+        suggestion = field_at(300)
+        allow(driver).to receive(:find_element).with(locator).and_return(suggestion)
+        expect(driver).not_to receive(:execute_script).with('mobile: hideKeyboard')
+        expect(page.scroll_to(locator)).to eq(suggestion)
+      end
+
+      it 'closes it and looks again for an element that can be behind it, as that counts as visible' do
+        [field_at(301), field_at(100, visible: false)].each do |hidden|
+          closed = false
+          allow(driver).to receive(:execute_script).with('mobile: hideKeyboard') { closed = true }
+          allow(driver).to receive(:find_element).with(locator) { closed ? element : hidden }
+          expect(page.scroll_to(locator)).to eq(element)
+        end
+        expect(driver).not_to have_received(:execute_script).with('mobile: scrollGesture', anything)
+      end
+
+      it 'closes it and looks again before it scrolls when the element is not found' do
+        closed = false
+        allow(driver).to receive(:execute_script).with('mobile: hideKeyboard') { closed = true }
+        allow(driver).to receive(:find_element).with(locator) do
+          closed ? element : raise(Selenium::WebDriver::Error::NoSuchElementError, 'gone')
+        end
+        expect(driver).not_to receive(:execute_script).with('mobile: scrollGesture', anything)
+        expect(page.scroll_to(locator)).to eq(element)
+      end
+
+      it 'closes it in landscape, where it can cover the whole app' do
+        driver.window_rect = GestureDriver::Rect.new(0, 0, 800, 400)
+        allow(driver).to receive(:find_element).with(locator).and_return(field_at(20))
+        expect(driver).to receive(:execute_script).with('mobile: hideKeyboard')
+        page.scroll_to(locator)
+      end
+
+      it 'closes it in a web page, where positions are those of the page' do
+        allow(driver).to receive_messages(current_context: 'WEBVIEW_1', find_element: field_at(20))
+        expect(driver).to receive(:execute_script).with('mobile: hideKeyboard')
+        page.scroll_to(locator)
+      end
     end
 
     context 'with the iOS keyboard open' do
       let(:driver) { GestureDriver.new(:ios) }
-      let(:bars) { [GestureDriver::Rect.new(0, 500, 400, 40), GestureDriver::Rect.new(0, 540, 400, 250)] }
+      # As measured on an iPhone: the keyboard's bounds leave out its top margin, so the bar ends a little above them.
+      let(:parts) { { 'Keyboard' => [part(4, 540, 394, 243)], 'Toolbar' => [part(0, 465, 400, 48)] } }
+
+      def part(*sides, holds: [])
+        instance_double(Selenium::WebDriver::Element, rect: GestureDriver::Rect.new(*sides), find_elements: holds)
+      end
 
       def row_at(top, visible: true)
         instance_double(Selenium::WebDriver::Element, displayed?: visible, rect: GestureDriver::Rect.new(0, top, 400, 20))
@@ -314,13 +406,13 @@ describe 'gesture_helper template' do
       before do
         driver.window_rect = GestureDriver::Rect.new(0, 0, 400, 800)
         allow(driver).to receive(:execute_script).with('mobile: isKeyboardShown').and_return(true)
-        allow(driver).to receive(:find_elements) { bars.map { |rect| instance_double(Selenium::WebDriver::Element, rect: rect) } }
+        allow(driver).to receive(:find_elements) { |by| parts.fetch(by.fetch(:class_name).delete_prefix('XCUIElementType'), []) }
         allow(driver).to receive(:find_element).with(locator).and_return(row_at(600))
       end
 
       it 'scrolls on to an element behind the keyboard or the bar above it' do
-        above = row_at(489)
-        allow(driver).to receive(:find_element).with(locator).and_return(row_at(600), row_at(490), above)
+        above = row_at(454)
+        allow(driver).to receive(:find_element).with(locator).and_return(row_at(600), row_at(455), above)
         expect(page.scroll_to(locator)).to eq(above)
         expect(driver.drags.size).to eq(2)
       end
@@ -338,19 +430,54 @@ describe 'gesture_helper template' do
         expect { page.scroll_to(locator, max_scrolls: 0) }.to raise_error(/but it was not visible/)
       end
 
+      it 'returns a button of the bar above the keyboard, such as Done' do
+        button = row_at(480)
+        parts['Toolbar'] = [part(0, 465, 400, 48, holds: [button])]
+        allow(driver).to receive(:find_element).with(locator).and_return(button)
+        expect(page.scroll_to(locator)).to eq(button)
+      end
+
+      it 'scrolls on to a row behind the bar when the bar has another element for the locator' do
+        above = row_at(300)
+        parts['Toolbar'] = [part(0, 465, 400, 48, holds: [row_at(470)])]
+        allow(driver).to receive(:find_element).with(locator).and_return(row_at(480), above)
+        expect(page.scroll_to(locator)).to eq(above)
+      end
+
+      it 'returns a button between a toolbar of the app and the keyboard' do
+        button = row_at(480)
+        parts['Toolbar'] = [part(0, 400, 400, 48), part(0, 720, 400, 80)]
+        allow(driver).to receive(:find_element).with(locator).and_return(button)
+        expect(page.scroll_to(locator)).to eq(button)
+      end
+
       it 'takes the short side of the keyboard in landscape, where iOS turns its bounds' do
         driver.window_rect = GestureDriver::Rect.new(0, 0, 800, 400)
-        bars.replace([GestureDriver::Rect.new(2, 75, 160, 720)])
+        parts.replace('Keyboard' => [part(2, 75, 160, 720)])
         above = row_at(229)
         allow(driver).to receive(:find_element).with(locator).and_return(row_at(230), above)
         expect(page.scroll_to(locator)).to eq(above)
       end
 
+      it 'finds the bar in the upper part of a low landscape screen' do
+        driver.window_rect = GestureDriver::Rect.new(0, 0, 568, 320)
+        parts.replace('Keyboard' => [part(2, 75, 158, 480)], 'Toolbar' => [part(0, 114, 568, 40)])
+        above = row_at(103)
+        allow(driver).to receive(:find_element).with(locator).and_return(row_at(104), above)
+        expect(page.scroll_to(locator)).to eq(above)
+      end
+
       it 'keeps to the part where it drags when it cannot find the keyboard' do
-        bars.clear
+        parts.clear
         above = row_at(309)
         allow(driver).to receive(:find_element).with(locator).and_return(row_at(310), above)
         expect(page.scroll_to(locator)).to eq(above)
+      end
+
+      it 'does not try to close the keyboard, which iOS often cannot' do
+        allow(driver).to receive(:find_element).with(locator).and_return(row_at(600), row_at(300))
+        expect(driver).not_to receive(:execute_script).with('mobile: hideKeyboard')
+        page.scroll_to(locator)
       end
 
       it 'leaves the elements of a web page alone, as a click on them does not tap the screen' do
