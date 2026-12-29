@@ -794,6 +794,10 @@ The video is a `video.webm` built from page screenshots with ffmpeg.
 - Appium's screen recording needs `ffmpeg` on the Appium server host's `PATH` (this machine only when Appium runs
   here): always for iOS (XCUITest), and for Android when a recording is longer than 180 s. Without it, recording
   fails with one `[video]` line and the tests run as usual.
+<%- unless android? -%>
+- iOS videos are H.264, so they play in browsers. If that `ffmpeg` cannot make H.264, you get one `[video]` line and
+  Motion JPEG videos: browsers do not play those, but players such as VLC do.
+<%- end -%>
 <%- if cross_platform? -%>
 - Each test records for at most 1800 s on iOS and 180 s on Android, so Android needs no ffmpeg on the Appium host.
 <%- elsif ios? -%>
