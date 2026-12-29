@@ -339,55 +339,11 @@ describe 'gesture_helper template' do
       expect(page.scroll_to(locator)).to eq(element)
     end
 
-    context 'with the Android keyboard open' do
-      def field_at(top, visible: true)
-        instance_double(Selenium::WebDriver::Element, displayed?: visible, rect: GestureDriver::Rect.new(0, top, 400, 20))
-      end
-
-      before do
-        driver.window_rect = GestureDriver::Rect.new(0, 0, 400, 800)
-        allow(driver).to receive(:execute_script).with('mobile: isKeyboardShown').and_return(true)
-      end
-
-      it 'leaves it open for an element plainly above it, as closing it also closes suggestions' do
-        suggestion = field_at(300)
-        allow(driver).to receive(:find_element).with(locator).and_return(suggestion)
-        expect(driver).not_to receive(:execute_script).with('mobile: hideKeyboard')
-        expect(page.scroll_to(locator)).to eq(suggestion)
-      end
-
-      it 'closes it and looks again for an element that can be behind it, as that counts as visible' do
-        [field_at(301), field_at(100, visible: false)].each do |hidden|
-          closed = false
-          allow(driver).to receive(:execute_script).with('mobile: hideKeyboard') { closed = true }
-          allow(driver).to receive(:find_element).with(locator) { closed ? element : hidden }
-          expect(page.scroll_to(locator)).to eq(element)
-        end
-        expect(driver).not_to have_received(:execute_script).with('mobile: scrollGesture', anything)
-      end
-
-      it 'closes it and looks again before it scrolls when the element is not found' do
-        closed = false
-        allow(driver).to receive(:execute_script).with('mobile: hideKeyboard') { closed = true }
-        allow(driver).to receive(:find_element).with(locator) do
-          closed ? element : raise(Selenium::WebDriver::Error::NoSuchElementError, 'gone')
-        end
-        expect(driver).not_to receive(:execute_script).with('mobile: scrollGesture', anything)
-        expect(page.scroll_to(locator)).to eq(element)
-      end
-
-      it 'closes it in landscape, where it can cover the whole app' do
-        driver.window_rect = GestureDriver::Rect.new(0, 0, 800, 400)
-        allow(driver).to receive(:find_element).with(locator).and_return(field_at(20))
-        expect(driver).to receive(:execute_script).with('mobile: hideKeyboard')
-        page.scroll_to(locator)
-      end
-
-      it 'closes it in a web page, where positions are those of the page' do
-        allow(driver).to receive_messages(current_context: 'WEBVIEW_1', find_element: field_at(20))
-        expect(driver).to receive(:execute_script).with('mobile: hideKeyboard')
-        page.scroll_to(locator)
-      end
+    it 'closes an Android keyboard before it looks, as an element behind it counts as visible' do
+      allow(driver).to receive(:execute_script).with('mobile: isKeyboardShown').and_return(true)
+      expect(driver).to receive(:execute_script).with('mobile: hideKeyboard').ordered
+      expect(driver).to receive(:find_element).with(locator).ordered.and_return(element)
+      page.scroll_to(locator)
     end
 
     context 'with the iOS keyboard open' do

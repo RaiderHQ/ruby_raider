@@ -69,9 +69,9 @@ module GestureHelper
     end
 
     # Scrolls until nothing keeps the element from being used. iOS also finds elements that are still off the screen,
-    # so being found is not enough.
+    # so being found is not enough. Android calls an element behind the keyboard visible, so the keyboard closes first.
     def reach(locator, max_scrolls)
-      uncover(locator) unless ios?
+      keyboard_stays? unless ios?
       scrolls = 0
       loop do
         element, problem = look_for(locator)
@@ -111,26 +111,6 @@ module GestureHelper
       Selenium::WebDriver::Error::NoSuchElementError.new("#{problem} after #{scrolls} scrolls")
     end
 
-    # Android calls an element behind the keyboard visible, so the keyboard closes first. It stays open for an element
-    # plainly above it, as closing it also closes suggestions.
-    def uncover(locator)
-      keyboard_stays? if keyboard? && !above_android_keyboard?(locator)
-    end
-
-    # In landscape the keyboard can cover the whole app, and in a web page positions are not those of the screen.
-    def above_android_keyboard?(locator)
-      screen = @driver.window_rect
-      return false if screen.width > screen.height || !native?
-
-      element, problem = look_for(locator)
-      return false if problem
-
-      rect = element.rect
-      rect.y + rect.height <= screen.height * ABOVE_KEYBOARD.end
-    rescue Selenium::WebDriver::Error::StaleElementReferenceError
-      false
-    end
-
     def native?
       @driver.driver.current_context == 'NATIVE_APP'
     end
@@ -142,21 +122,23 @@ module GestureHelper
 
       screen = @driver.window_rect
       rect = element.rect
-      top, parts = ios_keyboard(screen)
+      top, bars = ios_keyboard(screen)
       return false unless (top..screen.height).cover?(rect.y + (rect.height / 2))
 
-      Raider::Wait.immediately { parts.none? { |part| part.find_elements(locator).any? { |inner| inner.rect == rect } } }
+      Raider::Wait.immediately { bars.none? { |bar| bar.find_elements(locator).any? { |inner| inner.rect == rect } } }
     end
 
-    # The top of the keyboard with the bar above it, and both elements. Other toolbars belong to the app.
+    # The top of the keyboard with the bar above it, and that bar. Other toolbars belong to the app.
     def ios_keyboard(screen)
       keyboard = ios_elements('Keyboard').first
       return [screen.height * ABOVE_KEYBOARD.end, []] unless keyboard
 
       top = top_of(keyboard.rect, screen)
-      bars = ios_elements('Toolbar').map { |bar| [bar.rect, bar] }
-      bars.select! { |rect, _| (rect.y + rect.height - top).abs <= KEYBOARD_MARGIN }
-      [[top, *bars.map { |rect, _| rect.y }].min, [keyboard, *bars.map(&:last)]]
+      bars = ios_elements('Toolbar').select do |bar|
+        rect = bar.rect
+        (rect.y + rect.height - top).abs <= KEYBOARD_MARGIN
+      end
+      [[top, *bars.map { |bar| bar.rect.y }].min, bars]
     end
 
     # In landscape iOS gives the keyboard's bounds turned, so its short side is its height.

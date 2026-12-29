@@ -482,8 +482,7 @@ scroll_to({ accessibility_id: 'footer' }).click
   It gives up after 15 scrolls, about eight screens; `max_scrolls: 5` sets another number. Change the direction
   with `direction: 'up'`. It returns the element, so `scroll_to(...).click` works.
 - An element behind the iOS keyboard does not count as visible, and the error says that the keyboard covers it. On Android
-  `scroll_to` closes the keyboard first, which also closes open suggestions. It leaves both open only for an element in
-  the top 40% of a portrait screen, so click a suggestion lower down without `scroll_to`.
+  `scroll_to` closes the keyboard first. That also closes open suggestions, so click those directly, without `scroll_to`.
 - An element that appears late near the top can be scrolled past, so first wait for something on the screen.
 - `hide_keyboard`, `back` and the other Appium commands are on `driver`, and do not wait.
 <%- end -%>
