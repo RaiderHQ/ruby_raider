@@ -156,7 +156,9 @@ describe 'gesture_helper template' do
   context 'on Android' do
     let(:driver) { GestureDriver.new(:android) }
 
+    # A scroll goes at half the screen's height a second.
     def expect_gesture(command, arguments)
+      arguments = { speed: driver.rects['NATIVE_APP'].height / 2 }.merge(arguments) if command == 'mobile: scrollGesture'
       allow(driver).to receive(:execute_script).with('mobile: isKeyboardShown').and_return(false)
       expect(driver).to receive(:execute_script).with(command, arguments)
     end
@@ -164,6 +166,15 @@ describe 'gesture_helper template' do
     it 'swipes the middle of the screen, away from the system gestures at the edges' do
       expect_gesture('mobile: swipeGesture', { left: 80, top: 170, width: 240, height: 480, direction: 'up', percent: 1.0 })
       page.swipe('up')
+    end
+
+    # At its own speed the content rolls on after the drag and skips rows, mostly in a short list.
+    it 'scrolls slowly, but leaves the speed of a swipe alone' do
+      allow(driver).to receive(:execute_script).with('mobile: isKeyboardShown').and_return(false)
+      expect(driver).to receive(:execute_script).with('mobile: scrollGesture', hash_including(speed: 400))
+      expect(driver).to receive(:execute_script).with('mobile: swipeGesture', hash_excluding(:speed))
+      page.scroll('down')
+      page.swipe('down')
     end
 
     it 'scrolls the middle of the screen too' do

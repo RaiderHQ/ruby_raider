@@ -181,8 +181,10 @@ module GestureHelper
       middle = area(screen, MIDDLE, stays ? ABOVE_KEYBOARD : MIDDLE)
       widest = area(screen, INSIDE_EDGES, stays ? ABOVE_KEYBOARD : INSIDE_EDGES)
       (left, right), (top, bottom) = roomiest(middle, widest, screen) || middle
+      # At the driver's own speed a scroll rolls on and skips rows. This one is in pixels a second.
+      speed = @kind == :scroll ? { speed: screen.height / 2 } : {}
       @driver.execute_script(command, { left: left, top: top, width: right - left, height: bottom - top,
-                                        direction: @direction, percent: 1.0 })
+                                        direction: @direction, percent: 1.0, **speed })
     end
 
     # The part of a list to drag in, from the list with the most room. A drag that starts on a header above the list
