@@ -103,12 +103,17 @@ module SpecHelper
       video_path = @video_recorder&.stop(keep: keep_video)
       if <%= failure_ref %>
         @_exception = <%= failure_ref %>
-        Dir.mktmpdir do |temp_folder|
-          screenshot_path = "#{temp_folder}/screenshot.png"
-          <%= partial('screenshot', strip: true) %>
-          RaiderReporter.attach('screenshot', screenshot_path, type: :png)
+        begin
+          Dir.mktmpdir do |temp_folder|
+            screenshot_path = "#{temp_folder}/screenshot.png"
+            <%= partial('screenshot', strip: true) %>
+            RaiderReporter.attach('screenshot', screenshot_path, type: :png)
+          end
         rescue StandardError => e
-          warn("[screenshot] not saved: #{e.class}: #{e.message}")
+          # $stderr.puts, not Kernel#warn: warn is silenced under -W0.
+          # rubocop:disable Style/StderrPuts
+          $stderr.puts("[screenshot] not saved: #{e.class}: #{e.message}")
+          # rubocop:enable Style/StderrPuts
         end
       end
       RaiderReporter.attach('video', video_path, type: <%= mobile? ? ':mp4' : ':webm' %>) if video_path

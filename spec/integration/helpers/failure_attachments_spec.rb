@@ -33,6 +33,10 @@ module FailureAttachmentsSpec
       end
     RUBY
     'helpers/driver_helper.rb' => <<~RUBY,
+      require_relative 'trace_helper'
+
+      def Dir.mktmpdir(*) = raise(Errno::ENOSPC) if ENV['FULL_DISK']
+
       class FakeDriver
         def save_screenshot(path)
           raise 'the browser is gone' if ENV['BROKEN_SCREENSHOT']
@@ -66,6 +70,18 @@ module FailureAttachmentsSpec
         def self.final_attempt?(_example) = true
       end
     RUBY
+    'helpers/trace_helper.rb' => <<~RUBY,
+      module TraceHelper
+        class Recorder
+          def start; end
+          def cleanup; end
+          def stop(keep:, test:) = keep ? 'trace.stub'.tap { |path| File.write(path, test[:full_name]) } : nil
+        end
+
+        def self.recorder_for(_driver) = Recorder.new
+        def self.keep_all? = false
+      end
+    RUBY
     'helpers/network_helper.rb' => "module NetworkHelper\n  def self.finish(_driver); end\nend\n",
     'helpers/screenshot_helper.rb' => "module ScreenshotHelper\n  def self.reset; end\nend\n"
   }.freeze
@@ -93,20 +109,26 @@ describe 'What a failing test attaches in a generated project' do
 
   AUTOMATION_TYPES.each do |automation|
     context "with #{automation}" do
+      # Only Selenium projects record a trace.
+      recordings = automation == 'selenium' ? %w[video trace] : %w[video]
+
       { 'a slash' => 'shows a/b results', 'more than 255 bytes' => 'long name ' * 30 }.each do |label, test_name|
-        it "keeps the screenshot and the video when the test name has #{label}" do
+        it "keeps the screenshot and #{recordings.join(' and ')} when the test name has #{label}" do
           result = run_failing_test(automation, test_name)
 
-          expect(result[:attached]).to eq(%w[screenshot video]), result[:output]
+          expect(result[:attached]).to eq(['screenshot', *recordings]), result[:output]
           expect(result[:output]).to include('original failure', '1 example, 1 failure')
         end
       end
 
-      it 'keeps the video and says why when the screenshot cannot be taken' do
-        result = run_failing_test(automation, 'opens', 'BROKEN_SCREENSHOT' => '1')
+      { 'the screenshot cannot be taken' => ['BROKEN_SCREENSHOT', 'RuntimeError: the browser is gone'],
+        'the disk is full' => ['FULL_DISK', 'Errno::ENOSPC: No space left on device'] }.each do |label, (variable, reason)|
+        it "keeps #{recordings.join(' and ')} and says why when #{label}" do
+          result = run_failing_test(automation, 'opens', variable => '1')
 
-        expect(result[:attached]).to eq(%w[video]), result[:output]
-        expect(result[:output]).to include('original failure', '[screenshot] not saved: RuntimeError: the browser is gone')
+          expect(result[:attached]).to eq(recordings), result[:output]
+          expect(result[:output]).to include('original failure', "[screenshot] not saved: #{reason}")
+        end
       end
     end
   end
