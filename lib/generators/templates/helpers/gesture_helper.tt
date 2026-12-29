@@ -38,9 +38,9 @@ module GestureHelper
     PERCENT = 0.75
     # The edges of the screen belong to the system: home at the bottom, notifications at the top, back at the sides.
     # So whole-screen gestures stay in the middle.
-    MIDDLE = (0.2..0.8)
+    MIDDLE = (0.2..0.8).freeze
     # The rows of an iOS screen above the keyboard and its toolbar, in portrait and landscape.
-    ABOVE_KEYBOARD = (0.15..0.4)
+    ABOVE_KEYBOARD = (0.15..0.4).freeze
 
     def initialize(driver, kind, direction)
       @driver = driver
