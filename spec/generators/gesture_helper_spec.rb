@@ -12,12 +12,22 @@ class GestureDriver
     def displayed? = visible
   end
 
-  attr_reader :appium_device
+  attr_reader :appium_device, :drags
   attr_accessor :window_rect
 
   def initialize(device)
     @appium_device = device
     @window_rect = Rect.new(0, 10, 400, 800)
+    @drags = []
+  end
+
+  # The core driver, which takes the raw pointer actions.
+  def driver = self
+
+  # Keeps the points of each drag, without the last one: the slow pixel that stops the content.
+  def perform_actions(fingers)
+    moves = fingers.first.encode[:actions].select { |action| action.key?('x') }
+    @drags << moves.map { |move| move.values_at('x', 'y') }
   end
 
   def execute_script(*); end
@@ -55,15 +65,36 @@ describe 'gesture_helper template' do
     let(:driver) { GestureDriver.new(:ios) }
 
     it 'swipes the screen with mobile: swipe' do
+      allow(driver).to receive(:execute_script).with('mobile: isKeyboardShown').and_return(false)
       expect(driver).to receive(:execute_script).with('mobile: swipe', { direction: 'left' })
       page.swipe('left')
     end
 
-    # mobile: scroll focuses a field it starts on instead of scrolling, so a scroll is a swipe the other way.
-    { 'down' => 'up', 'up' => 'down', 'left' => 'right', 'right' => 'left' }.each do |scroll, swipe|
-      it "scrolls the screen #{scroll} by swiping it #{swipe}" do
-        expect(driver).to receive(:execute_script).with('mobile: swipe', { direction: swipe })
-        page.scroll(scroll)
+    # mobile: scroll focuses a field it starts on, and mobile: swipe flicks past content, so a scroll is a drag.
+    { 'down' => [[200, 650], [200, 170], [200, 169]], 'up' => [[200, 170], [200, 650], [200, 651]],
+      'left' => [[80, 410], [320, 410], [321, 410]], 'right' => [[320, 410], [80, 410], [79, 410]] }.each do |way, points|
+      it "scrolls the screen #{way} with a drag the other way that ends slowly" do
+        page.scroll(way)
+        expect(driver.drags).to eq([points])
+      end
+    end
+
+    context 'with the keyboard open' do
+      before { allow(driver).to receive(:execute_script).with('mobile: isKeyboardShown').and_return(true) }
+
+      it 'scrolls above the keyboard' do
+        page.scroll('down')
+        expect(driver.drags).to eq([[[200, 330], [200, 130], [200, 129]]])
+      end
+
+      it 'swipes above it too, as a swipe that starts on the keys does nothing' do
+        page.swipe('up')
+        expect(driver.drags).to eq([[[200, 330], [200, 130], [200, 129]]])
+      end
+
+      it 'scrolls sideways above it' do
+        page.scroll('right')
+        expect(driver.drags).to eq([[[320, 230], [80, 230], [79, 230]]])
       end
     end
 
@@ -76,8 +107,8 @@ describe 'gesture_helper template' do
   context 'on Android' do
     let(:driver) { GestureDriver.new(:android) }
 
-    def expect_gesture(command, arguments, keyboard: false)
-      allow(driver).to receive(:execute_script).with('mobile: isKeyboardShown').and_return(keyboard)
+    def expect_gesture(command, arguments)
+      allow(driver).to receive(:execute_script).with('mobile: isKeyboardShown').and_return(false)
       expect(driver).to receive(:execute_script).with(command, arguments)
     end
 
@@ -91,16 +122,12 @@ describe 'gesture_helper template' do
       page.scroll('down')
     end
 
-    it 'stays above an open keyboard, where a drag would type' do
-      expect_gesture('mobile: scrollGesture', { left: 80, top: 170, width: 240, height: 240, direction: 'down', percent: 1.0 },
-                     keyboard: true)
-      page.scroll('down')
-    end
-
-    it 'ends higher in landscape, where the keyboard covers more of the screen' do
-      driver.window_rect = GestureDriver::Rect.new(0, 0, 800, 400)
-      expect_gesture('mobile: scrollGesture', { left: 160, top: 60, width: 480, height: 80, direction: 'down', percent: 1.0 },
-                     keyboard: true)
+    # In landscape the keyboard covers the whole app, and a drag on it types.
+    it 'closes an open keyboard before it measures and scrolls' do
+      allow(driver).to receive(:execute_script).with('mobile: isKeyboardShown').and_return(true)
+      expect(driver).to receive(:execute_script).with('mobile: hideKeyboard').ordered
+      expect(driver).to receive(:window_rect).ordered.and_call_original
+      expect(driver).to receive(:execute_script).with('mobile: scrollGesture', hash_including(top: 170, height: 480)).ordered
       page.scroll('down')
     end
 
@@ -133,7 +160,6 @@ describe 'gesture_helper template' do
     let(:locator) { { accessibility_id: 'footer' } }
 
     let(:driver) { GestureDriver.new(:android) }
-    let(:scrolls) { [] }
 
     before { allow(driver).to receive(:execute_script).and_return(false) }
 
@@ -159,11 +185,11 @@ describe 'gesture_helper template' do
     end
 
     it 'scrolls on to an element that is found but not visible, as iOS finds those off the screen' do
+      scrolls = 0
       element.visible = false
       allow(driver).to receive(:find_element).with(locator).and_return(element)
       expect(driver).to receive(:execute_script).with('mobile: scrollGesture', anything).twice do
-        scrolls << :scroll
-        element.visible = scrolls.size == 2
+        element.visible = (scrolls += 1) == 2
       end
       expect(page.scroll_to(locator)).to eq(element)
     end
@@ -182,40 +208,9 @@ describe 'gesture_helper template' do
       expect(page.scroll_to(locator)).to eq(element)
     end
 
-    # Ten scrolls used to cover 7.5 Android screens and 9.8 iOS screens. One scroll now covers less.
-    describe 'without max_scrolls' do
-      def scrolls_made(direction: 'down', keyboard: false)
-        allow(driver).to receive(:find_element).and_raise(Selenium::WebDriver::Error::NoSuchElementError, 'gone')
-        allow(driver).to receive(:execute_script) do |command, *|
-          next keyboard if command == 'mobile: isKeyboardShown'
-
-          scrolls << command
-        end
-        expect { page.scroll_to(locator, direction: direction) }.to raise_error(Selenium::WebDriver::Error::NoSuchElementError)
-        scrolls.size
-      end
-
-      it 'reaches as far as ten scrolls of the whole screen did' do
-        expect(scrolls_made).to eq(14)
-      end
-
-      it 'counts sideways scrolls by the width, which a keyboard does not change' do
-        expect(scrolls_made(direction: 'right', keyboard: true)).to eq(14)
-      end
-
-      it 'scrolls more often above a keyboard, where each scroll is shorter' do
-        expect(scrolls_made(keyboard: true)).to eq(30)
-      end
-
-      it 'scrolls most often above a landscape keyboard' do
-        driver.window_rect = GestureDriver::Rect.new(0, 0, 800, 400)
-        expect(scrolls_made(keyboard: true)).to eq(50)
-      end
-
-      it 'makes up for the shorter swipe on iOS' do
-        allow(driver).to receive(:appium_device).and_return(:ios)
-        expect(scrolls_made).to eq(13)
-      end
+    it 'gives up after 15 scrolls, about eight screens' do
+      allow(driver).to receive(:find_element).and_raise(Selenium::WebDriver::Error::NoSuchElementError, 'gone')
+      expect { page.scroll_to(locator) }.to raise_error(Selenium::WebDriver::Error::NoSuchElementError, /after 15 scrolls/)
     end
 
     it 'does not clash with an on_screen of the page' do

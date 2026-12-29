@@ -450,8 +450,8 @@ expect { driver.find_element(id: 'status').text }.to eq('answered by /api')
 
 ### Gestures
 
-`helpers/gesture_helper.rb` holds `swipe`, `scroll` and `scroll_to`. Every page includes it. They use the platform's own
-`mobile:` commands, so they work on iOS and Android, and they do not wait.
+`helpers/gesture_helper.rb` holds `swipe`, `scroll` and `scroll_to`. Every page includes it. They work on iOS and
+Android, and they do not wait.
 
 ```ruby
 swipe('left', element)
@@ -460,12 +460,14 @@ scroll_to({ accessibility_id: 'footer' }).click
 ```
 
 - `swipe(direction, element = nil)` and `scroll(direction, element = nil)` take `'up'`, `'down'`, `'left'` or `'right'`. With
-  an element they act on it; without one, on the screen. On Android that is its middle part, away from the system
-  gestures at the edges and above an open keyboard: one scroll moves about half a screen, and less with the keyboard.
+  an element they act on it; without one, on the middle of the screen, away from the system gestures at the edges. One
+  scroll moves a little over half a screen.
+- With the keyboard open, Android closes it before a gesture on the screen. iOS often cannot close it, so there the
+  gesture stays above the keyboard and a scroll moves about a quarter of a screen.
 - `scroll_to(locator)` looks for the element without waiting, scrolls the screen and looks again until it is visible.
-  It gives up after about ten screens on iOS and seven on Android; `max_scrolls: 5` sets the number of scrolls. Change
-  the direction with `direction: 'up'`. It returns the element, so `scroll_to(...).click` works.
-- An open keyboard can hide the element, so close it first. An element that appears late near the top can be scrolled
+  It gives up after 15 scrolls, about eight screens; `max_scrolls: 5` sets another number. Change the direction
+  with `direction: 'up'`. It returns the element, so `scroll_to(...).click` works.
+- On iOS an open keyboard can hide the element, so close it first. An element that appears late near the top can be scrolled
   past, so first wait for something on the screen.
 - `hide_keyboard`, `back` and the other Appium commands are on `driver`, and do not wait.
 <%- end -%>
