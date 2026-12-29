@@ -227,7 +227,9 @@ end
 
 def first_product
 <%- if cross_platform? -%>
-  element({ ios: { accessibility_id: 'product-item-1' }, android: { accessibility_id: 'product-item-1' } })
+  element({ ios: { accessibility_id: 'product-item-1' }, android: { xpath: '//*[@resource-id="product-item-1"]' } })
+<%- elsif android? -%>
+  driver.find_element(xpath: '//*[@resource-id="product-item-1"]')
 <%- else -%>
   driver.find_element(accessibility_id: 'product-item-1')
 <%- end -%>
@@ -270,12 +272,21 @@ keeps the element it wraps as `component`, so `component.find_element(...)` sear
 
 <%- if mobile? -%>
 An element method returns a **locator**: a Ruby hash (a key and a value in curly braces) that tells Appium how to find
-the element. `{ accessibility_id: 'product-item-1' }` means "the element whose accessibility id is `product-item-1`".
+the element.
+<%- if android? -%>
+`{ xpath: '//*[@resource-id="product-item-1"]' }` means "the element whose resource id is `product-item-1`".
+<%- else -%>
+`{ accessibility_id: 'product-item-1' }` means "the element whose accessibility id is `product-item-1`".
+<%- end -%>
 These keys work on an app: `accessibility_id:`, `id:`, `xpath:` and `class_name:`.
+<%- unless ios? -%>
+On Android, `id: 'save'` means the resource id with the app's package in front, such as `com.example.app:id/save`. An app
+made with React Native, like the example app, has resource ids without a package, so find those with `xpath:`.
+<%- end -%>
 
 ```ruby
-driver.find_element(accessibility_id: 'product-item-1')
-driver.find_elements(accessibility_id: 'product-item-1')
+driver.find_element(<%= android? ? %q(xpath: '//*[@resource-id="product-item-1"]') : %q(accessibility_id: 'product-item-1') %>)
+driver.find_elements(<%= android? ? %q(xpath: '//*[@resource-id="product-item-1"]') : %q(accessibility_id: 'product-item-1') %>)
 ```
 
 `find_element` returns the first match. `find_elements` returns every match.

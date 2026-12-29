@@ -325,6 +325,8 @@ describe 'Generated Readme: How the framework works' do
           section = section_of(readme)
           locators = section[/^### Locators\n.*?(?=^### )/m].gsub(/\s+/, ' ')
           expect(locators).to include('accessibility_id:', 'xpath:', 'id:', 'class_name:', 'find_elements')
+          expect(section.include?('@resource-id="product-item-1"')).to be(automation != 'ios')
+          expect(section.include?("accessibility_id: 'product-item-1'")).to be(automation != 'android')
           expect(section).to include('element(ios: { … }, android: { … })') if automation == 'cross_platform'
           waiting = section[/^### Waiting\n.*?(?=^### )/m].gsub(/\s+/, ' ')
           expect(waiting).to include('`find_element` and `find_elements` wait for a match',
