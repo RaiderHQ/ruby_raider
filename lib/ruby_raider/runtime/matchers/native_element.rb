@@ -7,7 +7,8 @@ module Raider
     # What a native Appium element holds, where the platforms differ from the web. Both platforms show the
     # placeholder of an empty field as its content; here such a field is empty.
     module NativeElement
-      ANDROID_FIELD = /EditText|AutoCompleteTextView/
+      # Views whose words are their text: an empty one shows nothing, whatever its description says.
+      ANDROID_TEXT_VIEW = /EditText|AutoCompleteTextView|\Aandroid\.widget\.TextView\z/
 
       class << self
         # :ios, :android or another platform name; nil in a browser or a webview.
@@ -20,25 +21,26 @@ module Raider
         # iOS sends the placeholder as the value and does not say so: text typed to equal it reads as empty too.
         def ios_value(element)
           value = element.attribute('value')
-          value && value == element.attribute('placeholderValue') ? '' : value
+          value && value == known_attribute(element, 'placeholderValue') ? '' : value
         end
 
         # Android has no value attribute: a field's value is its text.
         def android_value(element)
-          hint?(element) ? '' : element.text
+          known_attribute(element, 'showing-hint').to_s == 'true' ? '' : element.text
         end
 
-        # An Android button often has its words in the content description only. A field's description is its name.
+        # An Android button often has its words in the content description only.
         def android_description(element)
-          element.attribute('class').to_s.match?(ANDROID_FIELD) ? '' : element.attribute('content-desc').to_s
+          element.attribute('class').to_s.match?(ANDROID_TEXT_VIEW) ? '' : element.attribute('content-desc').to_s
         end
 
         private
 
-        def hint?(element)
-          element.attribute('showing-hint').to_s == 'true'
+        # nil from a driver that does not know the attribute.
+        def known_attribute(element, name)
+          element.attribute(name)
         rescue Selenium::WebDriver::Error::UnknownCommandError
-          false # an older UiAutomator2 driver
+          nil
         end
       end
     end

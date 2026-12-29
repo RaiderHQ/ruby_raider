@@ -17,7 +17,8 @@ RSpec.describe 'Raider matchers on native elements' do
     bridge.define_singleton_method(:capabilities) { { platform_name: platform } }
     bridge.define_singleton_method(:element_text) { |_id| attributes.fetch('text') }
     bridge.define_singleton_method(:element_attribute) do |_element, name|
-      attributes.fetch(name) { raise Selenium::WebDriver::Error::UnknownCommandError, "'#{name}' attribute is unknown" }
+      value = attributes.fetch(name) { raise Selenium::WebDriver::Error::UnknownCommandError, "'#{name}' attribute is unknown" }
+      value.is_a?(Exception) ? raise(value) : value
     end
     Selenium::WebDriver::Element.new(bridge, 'e1')
   end
@@ -39,6 +40,15 @@ RSpec.describe 'Raider matchers on native elements' do
     it 'reads what was typed' do
       expect(passes?(have_value('bob', wait: 0), filled)).to be(true)
       expect(passes?(have_value('', wait: 0), filled)).to be(false)
+    end
+
+    it 'reads the plain value where the driver does not know placeholderValue' do
+      expect(passes?(have_value('bob', wait: 0), element('iOS', 'value' => 'bob'))).to be(true)
+    end
+
+    it 'lets any other error of the placeholder through' do
+      field = element('iOS', 'value' => 'bob', 'placeholderValue' => Selenium::WebDriver::Error::InvalidSessionIdError.new('gone'))
+      expect { have_value('bob', wait: 0).matches?(field) }.to raise_error(Selenium::WebDriver::Error::InvalidSessionIdError)
     end
 
     it 'reads an element without a placeholder' do
@@ -63,6 +73,11 @@ RSpec.describe 'Raider matchers on native elements' do
     it 'reads the text where the driver does not know showing-hint' do
       expect(passes?(have_value('bob', wait: 0), element('Android', 'text' => 'bob'))).to be(true)
     end
+
+    it 'lets any other error of showing-hint through' do
+      field = element('Android', 'text' => 'bob', 'showing-hint' => Selenium::WebDriver::Error::InvalidSessionIdError.new('gone'))
+      expect { have_value('bob', wait: 0).matches?(field) }.to raise_error(Selenium::WebDriver::Error::InvalidSessionIdError)
+    end
   end
 
   describe 'have_text on Android' do
@@ -79,9 +94,19 @@ RSpec.describe 'Raider matchers on native elements' do
       expect(passes?(have_text('Add to Cart', wait: 0), label)).to be(false)
     end
 
-    it 'does not take the name of an empty field for its text' do
-      field = element('Android', 'text' => '', 'content-desc' => 'Full Name', 'class' => 'android.widget.EditText')
-      expect(passes?(have_text('Full Name', wait: 0), field)).to be(false)
+    %w[android.widget.EditText android.widget.AutoCompleteTextView android.widget.MultiAutoCompleteTextView
+       android.widget.TextView].each do |type|
+      it "does not take the name of an empty #{type} for its text" do
+        view = element('Android', 'text' => '', 'content-desc' => 'Error message', 'class' => type)
+        expect(passes?(have_text('Error message', wait: 0), view)).to be(false)
+      end
+    end
+
+    %w[android.widget.ImageButton android.widget.CheckedTextView android.view.View].each do |type|
+      it "reads the description of an #{type}" do
+        view = element('Android', 'text' => '', 'content-desc' => 'Save', 'class' => type)
+        expect(passes?(have_text('Save', wait: 0), view)).to be(true)
+      end
     end
   end
 
