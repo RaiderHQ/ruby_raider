@@ -19,28 +19,11 @@ module GestureHelper
     Gesture.new(driver, :scroll, direction).perform(element)
   end
 
-  # Scrolls the screen until the element is on it, up to max_scrolls times. iOS also finds elements that are
-  # still off the screen, so being found is not enough.
-  def scroll_to(locator, direction: 'down', max_scrolls: 10)
-    gesture = Gesture.new(driver, :scroll, direction)
-    (0..max_scrolls).each do |scrolls|
-      gesture.perform(nil) if scrolls.positive?
-      element = on_screen(locator)
-      return element if element
-    end
-
-    raise Selenium::WebDriver::Error::NoSuchElementError,
-          "unable to locate #{Raider::Locator.describe([locator])} on the screen after #{max_scrolls} scrolls"
+  # Scrolls the screen until the element is visible, up to max_scrolls times. Without max_scrolls it goes about
+  # ten screens on iOS and seven on Android.
+  def scroll_to(locator, direction: 'down', max_scrolls: nil)
+    Gesture.new(driver, :scroll, direction).reach(locator, max_scrolls)
   end
-
-  # The element when it is there and visible now, or nil.
-  def on_screen(locator)
-    element = Raider::Wait.immediately { driver.find_element(locator) }
-    element if element.displayed?
-  rescue Selenium::WebDriver::Error::NoSuchElementError, Selenium::WebDriver::Error::StaleElementReferenceError
-    nil
-  end
-  private :on_screen
 
   # A swipe or scroll through the platform's own mobile: command. On iOS a scroll is a swipe the other way:
   # mobile: scroll presses before it drags slowly, so a drag that starts on a field focuses it instead of scrolling.
@@ -54,9 +37,15 @@ module GestureHelper
     PERCENT = 0.75
     # Android starts a gesture at the edge of its area, and the edges of the screen belong to the system: home at
     # the bottom, notifications at the top, back at the sides. So whole-screen gestures stay in the middle, and
-    # above the keyboard when it is open, where a drag would type.
+    # above the keyboard when it is open, where a drag would type. A landscape keyboard covers more of the height.
     MIDDLE = { left: 0.2, top: 0.2, width: 0.6, height: 0.6 }.freeze
     ABOVE_KEYBOARD = MIDDLE.merge(height: 0.3).freeze
+    ABOVE_LANDSCAPE_KEYBOARD = MIDDLE.merge(top: 0.15, height: 0.2).freeze
+    # How far scroll_to goes by itself: screens on Android, where a scroll moves a little less than its drag, and
+    # swipes on iOS, where one moves about three quarters of the screen.
+    ANDROID_SCREENS = 7.5
+    DRAG_LOSS = 0.05
+    IOS_SCROLLS = 13
 
     def initialize(driver, kind, direction)
       @driver = driver
@@ -75,7 +64,41 @@ module GestureHelper
       @driver.execute_script(@command, arguments(element))
     end
 
+    # Scrolls until the element is visible. iOS also finds elements that are still off the screen, so being found
+    # is not enough.
+    def reach(locator, max_scrolls)
+      scrolls = 0
+      loop do
+        element, visible = look_for(locator)
+        return element if visible
+        raise not_reached(locator, element, scrolls) if scrolls >= (max_scrolls ||= default_scrolls)
+
+        perform(nil)
+        scrolls += 1
+      end
+    end
+
     private
+
+    def look_for(locator)
+      element = Raider::Wait.immediately { @driver.find_element(locator) }
+      [element, element.displayed?]
+    rescue Selenium::WebDriver::Error::NoSuchElementError, Selenium::WebDriver::Error::StaleElementReferenceError
+      [nil, false]
+    end
+
+    def not_reached(locator, element, scrolls)
+      name = Raider::Locator.describe([locator])
+      problem = element ? "found #{name}, but it was not visible" : "unable to locate #{name}"
+      Selenium::WebDriver::Error::NoSuchElementError.new("#{problem} after #{scrolls} scrolls")
+    end
+
+    def default_scrolls
+      return IOS_SCROLLS if @device == :ios
+
+      share = area_of(@driver.window_rect)[%w[left right].include?(@direction) ? :width : :height]
+      (ANDROID_SCREENS / (share - DRAG_LOSS).round(2)).ceil
+    end
 
     def arguments(element)
       return { direction: @direction, element: element&.id }.compact if @device == :ios
@@ -86,9 +109,16 @@ module GestureHelper
 
     def screen
       rect = @driver.window_rect
-      part = @driver.execute_script('mobile: isKeyboardShown') ? ABOVE_KEYBOARD : MIDDLE
+      part = area_of(rect)
       { left: rect.x + (rect.width * part[:left]).round, top: rect.y + (rect.height * part[:top]).round,
         width: (rect.width * part[:width]).round, height: (rect.height * part[:height]).round }
+    end
+
+    # The part of the window that is safe to drag on.
+    def area_of(rect)
+      return MIDDLE unless @driver.execute_script('mobile: isKeyboardShown')
+
+      rect.width > rect.height ? ABOVE_LANDSCAPE_KEYBOARD : ABOVE_KEYBOARD
     end
   end
 end

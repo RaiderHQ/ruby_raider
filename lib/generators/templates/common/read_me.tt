@@ -412,7 +412,7 @@ The shape is the same for every matcher: `expect { <%= mobile? ? 'pdp_page.add_t
 | Matcher | Passes when |
 |---------|-------------|
 | `have_text('Save')` | the text contains it (`exact: true` for all of it); a Regexp works too<%= mobile? ? '. On Android an element without text, such as an icon button, is read by its content description' : '' %> |
-| `have_value('Ann')` | <%= mobile? ? "the field holds it. A field that shows only its placeholder is empty: `have_value('')`" : "the field's `value` equals it" %> |
+| `have_value('Ann')` | <%= mobile? ? "the field holds it. A field that shows only its placeholder is empty: `have_value('')`. Android before 8.0 cannot tell, so there the placeholder is the value" : "the field's `value` equals it" %> |
 | `have_attribute('type', 'text')` | the attribute equals it; with no value, the attribute is present |
 | `be_visible`, `be_hidden` | the element is displayed, or is not displayed or not there |
 | `be_enabled`, `be_disabled` | the element is enabled, or is not |
@@ -460,10 +460,13 @@ scroll_to({ accessibility_id: 'footer' }).click
 ```
 
 - `swipe(direction, element = nil)` and `scroll(direction, element = nil)` take `'up'`, `'down'`, `'left'` or `'right'`. With
-  an element they act on it; without one, on the middle of the screen, away from the system gestures at its edges.
-- `scroll_to(locator)` looks for the element without waiting, scrolls the screen and looks again until it is visible, up to
-  `max_scrolls` times (10), then fails. An open keyboard can hide the element, so close it first. Change the
-  direction with `direction: 'up'`. It returns the element, so `scroll_to(...).click` works. An element that appears late near the top can be scrolled past, so first wait for something on the screen.
+  an element they act on it; without one, on the screen. On Android that is its middle part, away from the system
+  gestures at the edges and above an open keyboard: one scroll moves about half a screen, and less with the keyboard.
+- `scroll_to(locator)` looks for the element without waiting, scrolls the screen and looks again until it is visible.
+  It gives up after about ten screens on iOS and seven on Android; `max_scrolls: 5` sets the number of scrolls. Change
+  the direction with `direction: 'up'`. It returns the element, so `scroll_to(...).click` works.
+- An open keyboard can hide the element, so close it first. An element that appears late near the top can be scrolled
+  past, so first wait for something on the screen.
 - `hide_keyboard`, `back` and the other Appium commands are on `driver`, and do not wait.
 <%- end -%>
 

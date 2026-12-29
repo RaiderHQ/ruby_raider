@@ -13,18 +13,16 @@ class GestureDriver
   end
 
   attr_reader :appium_device
+  attr_accessor :window_rect
 
   def initialize(device)
     @appium_device = device
+    @window_rect = Rect.new(0, 10, 400, 800)
   end
 
   def execute_script(*); end
 
   def find_element(*); end
-
-  def window_rect
-    Rect.new(0, 10, 400, 800)
-  end
 end
 
 class GesturePage
@@ -99,6 +97,25 @@ describe 'gesture_helper template' do
       page.scroll('down')
     end
 
+    it 'ends higher in landscape, where the keyboard covers more of the screen' do
+      driver.window_rect = GestureDriver::Rect.new(0, 0, 800, 400)
+      expect_gesture('mobile: scrollGesture', { left: 160, top: 60, width: 480, height: 80, direction: 'down', percent: 1.0 },
+                     keyboard: true)
+      page.scroll('down')
+    end
+
+    it 'uses the middle of a landscape screen without a keyboard' do
+      driver.window_rect = GestureDriver::Rect.new(0, 0, 800, 400)
+      expect_gesture('mobile: scrollGesture', { left: 160, top: 80, width: 480, height: 240, direction: 'down', percent: 1.0 })
+      page.scroll('down')
+    end
+
+    it 'measures from the corner of the window, which split screen moves' do
+      driver.window_rect = GestureDriver::Rect.new(500, 10, 400, 800)
+      expect_gesture('mobile: swipeGesture', { left: 580, top: 170, width: 240, height: 480, direction: 'left', percent: 1.0 })
+      page.swipe('left')
+    end
+
     it 'scrolls an element with mobile: scrollGesture and its element id' do
       expect(driver).to receive(:execute_script)
         .with('mobile: scrollGesture', { elementId: 'el-1', direction: 'down', percent: 0.75 })
@@ -155,7 +172,7 @@ describe 'gesture_helper template' do
       element.visible = false
       allow(driver).to receive(:find_element).with(locator).and_return(element)
       expect { page.scroll_to(locator, max_scrolls: 2) }
-        .to raise_error(Selenium::WebDriver::Error::NoSuchElementError, /footer.*on the screen after 2 scrolls/)
+        .to raise_error(Selenium::WebDriver::Error::NoSuchElementError, /\Afound \{ accessibility_id: "footer" \}, but it was not visible after 2 scrolls/)
     end
 
     it 'looks again when the element went stale during a scroll' do
@@ -165,11 +182,53 @@ describe 'gesture_helper template' do
       expect(page.scroll_to(locator)).to eq(element)
     end
 
+    # Ten scrolls used to cover 7.5 Android screens and 9.8 iOS screens. One scroll now covers less.
+    describe 'without max_scrolls' do
+      def scrolls_made(direction: 'down', keyboard: false)
+        allow(driver).to receive(:find_element).and_raise(Selenium::WebDriver::Error::NoSuchElementError, 'gone')
+        allow(driver).to receive(:execute_script) do |command, *|
+          next keyboard if command == 'mobile: isKeyboardShown'
+
+          scrolls << command
+        end
+        expect { page.scroll_to(locator, direction: direction) }.to raise_error(Selenium::WebDriver::Error::NoSuchElementError)
+        scrolls.size
+      end
+
+      it 'reaches as far as ten scrolls of the whole screen did' do
+        expect(scrolls_made).to eq(14)
+      end
+
+      it 'counts sideways scrolls by the width, which a keyboard does not change' do
+        expect(scrolls_made(direction: 'right', keyboard: true)).to eq(14)
+      end
+
+      it 'scrolls more often above a keyboard, where each scroll is shorter' do
+        expect(scrolls_made(keyboard: true)).to eq(30)
+      end
+
+      it 'scrolls most often above a landscape keyboard' do
+        driver.window_rect = GestureDriver::Rect.new(0, 0, 800, 400)
+        expect(scrolls_made(keyboard: true)).to eq(50)
+      end
+
+      it 'makes up for the shorter swipe on iOS' do
+        allow(driver).to receive(:appium_device).and_return(:ios)
+        expect(scrolls_made).to eq(13)
+      end
+    end
+
+    it 'does not clash with an on_screen of the page' do
+      page.define_singleton_method(:on_screen) { raise 'the page has its own' }
+      allow(driver).to receive(:find_element).with(locator).and_return(element)
+      expect(page.scroll_to(locator)).to eq(element)
+    end
+
     it 'gives up after max_scrolls and names the locator' do
       allow(driver).to receive(:find_element).and_raise(Selenium::WebDriver::Error::NoSuchElementError, 'gone')
       expect(driver).to receive(:execute_script).with('mobile: scrollGesture', anything).exactly(3).times
       expect { page.scroll_to(locator, max_scrolls: 3) }
-        .to raise_error(Selenium::WebDriver::Error::NoSuchElementError, /accessibility_id.*footer.*on the screen after 3 scrolls/)
+        .to raise_error(Selenium::WebDriver::Error::NoSuchElementError, /\Aunable to locate \{ accessibility_id: "footer" \} after 3 scrolls/)
     end
   end
 end
