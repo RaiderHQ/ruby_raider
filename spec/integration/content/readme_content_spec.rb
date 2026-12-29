@@ -325,8 +325,6 @@ describe 'Generated Readme: How the framework works' do
           section = section_of(readme)
           locators = section[/^### Locators\n.*?(?=^### )/m].gsub(/\s+/, ' ')
           expect(locators).to include('accessibility_id:', 'xpath:', 'id:', 'class_name:', 'find_elements')
-          expect(section.include?('@resource-id="product-item-1"')).to be(automation != 'ios')
-          expect(section.include?("accessibility_id: 'product-item-1'")).to be(automation != 'android')
           expect(section).to include('element(ios: { … }, android: { … })') if automation == 'cross_platform'
           waiting = section[/^### Waiting\n.*?(?=^### )/m].gsub(/\s+/, ' ')
           expect(waiting).to include('`find_element` and `find_elements` wait for a match',
@@ -334,6 +332,12 @@ describe 'Generated Readme: How the framework works' do
                                      '`submit` is not checked', 'strict is off', 'force: true', 'Raider.actionability = false',
                                      'NotActionable', 'XCUITest', 'RAIDER_TIMEOUT', 'RAIDER_STRICT', 'RAIDER_ACTIONABILITY')
           expect(section[/^### Settings\n.*?(?=^### )/m]).to include('no `config/config.yml`') unless automation == 'cross_platform'
+        end
+
+        it 'shows the locators that work for the example app' do
+          section = section_of(readme)
+          expect(section.include?('@resource-id="product-item-1"')).to be(automation != 'ios')
+          expect(section.include?("accessibility_id: 'product-item-1'")).to be(automation != 'android')
         end
 
         it 'documents the gestures and the assertions' do
