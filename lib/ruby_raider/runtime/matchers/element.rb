@@ -13,8 +13,8 @@ module Raider
         text.to_s.strip.gsub(/\s+/, ' ')
       end
 
-      # The text of an element, as a substring or (exact: true) as equality. On Android an element without text
-      # reads as its content description.
+      # The text of an element, as a substring or (exact: true) as equality. A native field that shows
+      # its placeholder has no text. On Android an element without text reads as its content description.
       class HaveText < Base
         def initialize(text, exact: false, wait: nil)
           super(text, wait: wait, exact: exact)
@@ -26,9 +26,11 @@ module Raider
 
         def read(subject)
           text = read_with_zero_wait(subject, :text)
-          return text unless text.to_s.strip.empty? && NativeElement.platform(subject) == :android
+          platform = NativeElement.platform(subject)
+          return text unless %i[ios android].include?(platform)
 
-          NativeElement.android_description(subject)
+          text = NativeElement.without_placeholder(subject, platform, text)
+          text.to_s.strip.empty? && platform == :android ? NativeElement.android_description(subject) : text
         end
 
         def pass?(value)

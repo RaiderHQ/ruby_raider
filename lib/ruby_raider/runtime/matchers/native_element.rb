@@ -18,15 +18,27 @@ module Raider
           subject.instance_variable_get(:@bridge).capabilities[:platform_name].to_s.downcase.to_sym
         end
 
-        # iOS sends the placeholder as the value and does not say so: text typed to equal it reads as empty too.
+        # iOS sends the placeholder as the value.
         def ios_value(element)
-          value = element.attribute('value')
-          value && value == known_attribute(element, 'placeholderValue') ? '' : value
+          without_placeholder(element, :ios, element.attribute('value'))
         end
 
         # Android has no value attribute: a field's value is its text.
         def android_value(element)
-          known_attribute(element, 'showing-hint').to_s == 'true' ? '' : element.text
+          without_placeholder(element, :android, element.text)
+        end
+
+        # The content, or '' when it is the placeholder of an empty field. iOS does not say that it is: text typed to
+        # equal the placeholder reads as empty too.
+        def without_placeholder(element, platform, content)
+          return content if content.to_s.empty?
+
+          shown = if platform == :ios
+                    content == known_attribute(element, 'placeholderValue')
+                  else
+                    known_attribute(element, 'showing-hint').to_s == 'true'
+                  end
+          shown ? '' : content
         end
 
         # An Android button often has its words in the content description only.

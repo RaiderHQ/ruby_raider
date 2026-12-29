@@ -110,6 +110,26 @@ RSpec.describe 'Raider matchers on native elements' do
     end
   end
 
+  describe 'have_text on a field that shows its placeholder' do
+    { 'Android' => { 'text' => 'Enter email', 'showing-hint' => 'true', 'class' => 'android.widget.EditText', 'content-desc' => 'Email' },
+      'iOS' => { 'text' => 'Enter email', 'placeholderValue' => 'Enter email' } }.each do |platform, attributes|
+      it "reads the field as empty on #{platform}, as have_value does" do
+        field = element(platform, attributes)
+        expect(passes?(have_text('', exact: true, wait: 0), field)).to be(true)
+        expect(passes?(have_text('Enter email', wait: 0), field)).to be(false)
+      end
+
+      it "reads what was typed on #{platform}" do
+        field = element(platform, attributes.merge('text' => 'bob', 'showing-hint' => 'false'))
+        expect(passes?(have_text('bob', wait: 0), field)).to be(true)
+      end
+    end
+
+    it 'reads the text where the driver does not know the attribute' do
+      %w[Android iOS].each { |platform| expect(passes?(have_text('Save', wait: 0), element(platform, 'text' => 'Save'))).to be(true) }
+    end
+  end
+
   describe 'in a webview' do
     let(:context) { 'WEBVIEW_1' }
 

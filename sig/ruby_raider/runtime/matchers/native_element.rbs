@@ -6,6 +6,7 @@ module Raider
       def self.platform: (untyped subject) -> Symbol?
       def self.ios_value: (untyped element) -> untyped
       def self.android_value: (untyped element) -> untyped
+      def self.without_placeholder: (untyped element, Symbol platform, untyped content) -> untyped
       def self.android_description: (untyped element) -> String
 
       # private singleton helper
