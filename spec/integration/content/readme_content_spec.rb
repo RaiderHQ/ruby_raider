@@ -340,6 +340,8 @@ describe 'Generated Readme: How the framework works' do
           section = section_of(readme)
           gestures = section[/^### Gestures\n.*?(?=^### )/m].gsub(/\s+/, ' ')
           expect(gestures).to include("swipe('left', element)", "scroll('down')", 'scroll_to({ accessibility_id: ')
+          expect(gestures).to include('an iOS swipe', 'can skip rows', 'sends Escape and then Back')
+          expect(section).to include('text views and text fields are not')
           expect(section[/^### Assertions\n.*?(?=^### )/m]).to include('have_text', 'expect { pdp_page.add_to_cart_button }')
         end
 

@@ -39,7 +39,7 @@ module GestureHelper
     # The edges of the screen belong to the system: home at the bottom, notifications at the top, back at the sides.
     # So whole-screen gestures stay in the middle.
     MIDDLE = (0.2..0.8).freeze
-    # The rows of an iOS screen above the keyboard and its toolbar, in portrait and landscape.
+    # The rows above a keyboard and its toolbar, in portrait and landscape.
     ABOVE_KEYBOARD = (0.15..0.4).freeze
 
     def initialize(driver, kind, direction)
@@ -59,7 +59,8 @@ module GestureHelper
     def perform(element)
       return on_element(element) if element
 
-      ios? ? on_ios_screen : on_android_screen
+      # Inside a web page the driver measures the page, but a gesture needs the points of the screen.
+      @driver.driver.within_context('NATIVE_APP') { ios? ? on_ios_screen : on_android_screen }
     end
 
     # Scrolls until the element is visible. iOS also finds elements that are still off the screen, so being found
@@ -101,6 +102,15 @@ module GestureHelper
 
     def keyboard?
       @driver.execute_script('mobile: isKeyboardShown')
+    rescue Selenium::WebDriver::Error::UnknownCommandError, Selenium::WebDriver::Error::UnsupportedOperationError
+      false
+    end
+
+    def keyboard_closes?
+      @driver.execute_script('mobile: hideKeyboard')
+      true
+    rescue Selenium::WebDriver::Error::WebDriverError
+      false
     end
 
     def on_element(element)
@@ -108,13 +118,14 @@ module GestureHelper
       @driver.execute_script(@command, arguments.merge(direction: @direction))
     end
 
-    # Android closes an open keyboard first: it can cover the whole app in landscape, and a drag on it types.
+    # Android closes an open keyboard first, as it can cover the whole app in landscape. If that fails, the gesture
+    # stays above it.
     def on_android_screen
-      @driver.execute_script('mobile: hideKeyboard') if keyboard?
+      rows = keyboard? && !keyboard_closes? ? ABOVE_KEYBOARD : MIDDLE
       rect = @driver.window_rect
-      size = MIDDLE.end - MIDDLE.begin
-      @driver.execute_script(@command, { left: along(rect.x, rect.width, MIDDLE.begin), top: along(rect.y, rect.height, MIDDLE.begin),
-                                         width: (rect.width * size).round, height: (rect.height * size).round,
+      @driver.execute_script(@command, { left: along(rect.x, rect.width, MIDDLE.begin), top: along(rect.y, rect.height, rows.begin),
+                                         width: (rect.width * (MIDDLE.end - MIDDLE.begin)).round,
+                                         height: (rect.height * (rows.end - rows.begin)).round,
                                          direction: @direction, percent: 1.0 })
     end
 

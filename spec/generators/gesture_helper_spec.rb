@@ -12,22 +12,39 @@ class GestureDriver
     def displayed? = visible
   end
 
-  attr_reader :appium_device, :drags
+  attr_reader :appium_device, :drags, :contexts
   attr_accessor :window_rect
+  attr_writer :native_rect
 
   def initialize(device)
     @appium_device = device
     @window_rect = Rect.new(0, 10, 400, 800)
     @drags = []
+    @contexts = []
   end
 
   # The core driver, which takes the raw pointer actions.
   def driver = self
 
-  # Keeps the points of each drag, without the last one: the slow pixel that stops the content.
+  # Keeps each drag as it goes to Appium.
   def perform_actions(fingers)
-    moves = fingers.first.encode[:actions].select { |action| action.key?('x') }
-    @drags << moves.map { |move| move.values_at('x', 'y') }
+    @drags << fingers.map(&:encode)
+  end
+
+  # In a web page the driver measures the page, not the screen.
+  def within_context(context)
+    page = @window_rect
+    @contexts << context
+    @window_rect = @native_rect || page
+    yield
+  ensure
+    @window_rect = page
+    @contexts << :back
+  end
+
+  # The points of each drag, without the actions around them.
+  def points
+    @drags.map { |fingers| fingers.first[:actions].filter_map { |action| action.values_at('x', 'y') if action['x'] } }
   end
 
   def execute_script(*); end
@@ -75,8 +92,35 @@ describe 'gesture_helper template' do
       'left' => [[80, 410], [320, 410], [321, 410]], 'right' => [[320, 410], [80, 410], [79, 410]] }.each do |way, points|
       it "scrolls the screen #{way} with a drag the other way that ends slowly" do
         page.scroll(way)
-        expect(driver.drags).to eq([points])
+        expect(driver.points).to eq([points])
       end
+    end
+
+    it 'drags with one finger that slows down before it lifts' do
+      page.scroll('down')
+      move = { 'type' => 'pointerMove', 'origin' => :viewport }
+      expect(driver.drags).to eq([[{ type: :pointer, id: 'finger', parameters: { pointerType: :touch }, actions: [
+                                   move.merge('duration' => 0, 'x' => 200, 'y' => 650),
+                                   { 'type' => 'pointerDown', 'button' => 0 },
+                                   move.merge('duration' => 400, 'x' => 200, 'y' => 170),
+                                   { type: :pause, duration: 100 },
+                                   move.merge('duration' => 100, 'x' => 200, 'y' => 169),
+                                   { 'type' => 'pointerUp', 'button' => 0 }
+                                 ] }]])
+    end
+
+    it 'measures from the corner of the window' do
+      driver.window_rect = GestureDriver::Rect.new(500, 10, 400, 800)
+      page.scroll('down')
+      expect(driver.points).to eq([[[700, 650], [700, 170], [700, 169]]])
+    end
+
+    it 'measures the screen, not the web page, and goes back to the page' do
+      driver.window_rect = GestureDriver::Rect.new(0, 0, 980, 1700)
+      driver.native_rect = GestureDriver::Rect.new(0, 0, 400, 800)
+      page.scroll('down')
+      expect(driver.points).to eq([[[200, 640], [200, 160], [200, 159]]])
+      expect(driver.contexts).to eq(['NATIVE_APP', :back])
     end
 
     context 'with the keyboard open' do
@@ -84,17 +128,17 @@ describe 'gesture_helper template' do
 
       it 'scrolls above the keyboard' do
         page.scroll('down')
-        expect(driver.drags).to eq([[[200, 330], [200, 130], [200, 129]]])
+        expect(driver.points).to eq([[[200, 330], [200, 130], [200, 129]]])
       end
 
       it 'swipes above it too, as a swipe that starts on the keys does nothing' do
         page.swipe('up')
-        expect(driver.drags).to eq([[[200, 330], [200, 130], [200, 129]]])
+        expect(driver.points).to eq([[[200, 330], [200, 130], [200, 129]]])
       end
 
       it 'scrolls sideways above it' do
         page.scroll('right')
-        expect(driver.drags).to eq([[[320, 230], [80, 230], [79, 230]]])
+        expect(driver.points).to eq([[[320, 230], [80, 230], [79, 230]]])
       end
     end
 
@@ -129,6 +173,30 @@ describe 'gesture_helper template' do
       expect(driver).to receive(:window_rect).ordered.and_call_original
       expect(driver).to receive(:execute_script).with('mobile: scrollGesture', hash_including(top: 170, height: 480)).ordered
       page.scroll('down')
+    end
+
+    it 'scrolls above a keyboard that does not close' do
+      allow(driver).to receive(:execute_script).with('mobile: isKeyboardShown').and_return(true)
+      allow(driver).to receive(:execute_script).with('mobile: hideKeyboard')
+                                               .and_raise(Selenium::WebDriver::Error::UnknownError, 'cannot be hidden')
+      expect(driver).to receive(:execute_script).with('mobile: scrollGesture', hash_including(top: 130, height: 200))
+      page.scroll('down')
+    end
+
+    [Selenium::WebDriver::Error::UnknownCommandError, Selenium::WebDriver::Error::UnsupportedOperationError].each do |error|
+      it "scrolls with a driver that answers the question about the keyboard with #{error.name[/\w+\z/]}" do
+        allow(driver).to receive(:execute_script).with('mobile: isKeyboardShown').and_raise(error, 'unknown')
+        expect(driver).to receive(:execute_script).with('mobile: scrollGesture', hash_including(top: 170, height: 480))
+        page.scroll('down')
+      end
+    end
+
+    it 'measures the screen, not the web page, and goes back to the page' do
+      driver.window_rect = GestureDriver::Rect.new(0, 0, 300, 500)
+      driver.native_rect = GestureDriver::Rect.new(0, 0, 400, 800)
+      expect_gesture('mobile: scrollGesture', { left: 80, top: 160, width: 240, height: 480, direction: 'down', percent: 1.0 })
+      page.scroll('down')
+      expect(driver.contexts).to eq(['NATIVE_APP', :back])
     end
 
     it 'uses the middle of a landscape screen without a keyboard' do
