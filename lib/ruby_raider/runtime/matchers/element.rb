@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative 'base'
+require_relative 'native_element'
 
 module Raider
   module Matchers
@@ -12,7 +13,8 @@ module Raider
         text.to_s.strip.gsub(/\s+/, ' ')
       end
 
-      # The text of an element, as a substring or (exact: true) as equality.
+      # The text of an element, as a substring or (exact: true) as equality. A native field that shows
+      # its placeholder has no text. On Android an element without text reads as its content description.
       class HaveText < Base
         def initialize(text, exact: false, wait: nil)
           super(text, wait: wait, exact: exact)
@@ -23,7 +25,12 @@ module Raider
         end
 
         def read(subject)
-          read_with_zero_wait(subject, :text)
+          text = read_with_zero_wait(subject, :text)
+          platform = NativeElement.platform(subject)
+          return text unless %i[ios android].include?(platform)
+
+          text = NativeElement.without_placeholder(subject, platform, text)
+          text.to_s.strip.empty? && platform == :android ? NativeElement.android_description(subject) : text
         end
 
         def pass?(value)
@@ -35,14 +42,18 @@ module Raider
         end
       end
 
-      # The `value` attribute of a field.
+      # The `value` attribute of a field; on a native screen, what the field holds.
       class HaveValue < Base
         def verb
           'have value'
         end
 
         def read(subject)
-          read_with_zero_wait(subject, :attribute, 'value')
+          case NativeElement.platform(subject)
+          when :ios then NativeElement.ios_value(subject)
+          when :android then NativeElement.android_value(subject)
+          else read_with_zero_wait(subject, :attribute, 'value')
+          end
         end
 
         def pass?(value)

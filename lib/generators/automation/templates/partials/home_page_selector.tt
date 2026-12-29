@@ -1,5 +1,7 @@
 <%- if cross_platform? -%>
-{ ios: { accessibility_id: 'product-item-1' }, android: { accessibility_id: 'product-item-1' } }
+{ ios: { accessibility_id: 'product-item-1' }, android: { xpath: '//*[@resource-id="product-item-1"]' } }
+<%- elsif android? -%>
+{ xpath: '//*[@resource-id="product-item-1"]' }
 <%- else -%>
 { accessibility_id: 'product-item-1' }
 <%- end -%>

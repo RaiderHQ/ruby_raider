@@ -1,0 +1,16 @@
+module Raider
+  module Matchers
+    module NativeElement
+      ANDROID_TEXT_VIEW: Regexp
+
+      def self.platform: (untyped subject) -> Symbol?
+      def self.ios_value: (untyped element) -> untyped
+      def self.android_value: (untyped element) -> untyped
+      def self.without_placeholder: (untyped element, Symbol platform, untyped content) -> untyped
+      def self.android_description: (untyped element) -> String
+
+      # private singleton helper
+      def self.known_attribute: (untyped element, String name) -> untyped
+    end
+  end
+end

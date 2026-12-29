@@ -29,7 +29,9 @@ module VideoHelper
 
   @disabled = false
   @warned = false
-<%- unless mobile? -%>
+<%- if mobile? -%>
+  @default_codec = false
+<%- else -%>
   @active_recorder = nil
   @ffmpeg_obtainable = nil
 <%- end -%>
@@ -51,6 +53,16 @@ module VideoHelper
 
       limits = AppiumRecorder::TIME_LIMITS
       limits.fetch(platform, limits['android'])
+    end
+
+    # The recording options for a video that browsers play. Android needs none.
+    def codec
+      platform == 'ios' && !@default_codec ? AppiumRecorder::IOS_CODEC : {}
+    end
+
+    def use_default_codec!(reason)
+      @default_codec = true
+      say("Appium could not record H.264, so the videos of this run may not play in a browser: #{reason}")
     end
 
     def platform
@@ -364,6 +376,8 @@ module VideoHelper
   class AppiumRecorder
     # Android keeps Appium's 180 s default so it works without ffmpeg on the Appium host.
     TIME_LIMITS = { 'ios' => 1800, 'android' => 180 }.freeze
+    # Appium's own default for iOS is Motion JPEG, which browsers do not play.
+    IOS_CODEC = { video_type: 'h264', pixel_format: 'yuv420p' }.freeze
 
     attr_reader :dir
 
@@ -375,7 +389,7 @@ module VideoHelper
 
     def start
       @dir = Dir.mktmpdir('raider-video')
-      @driver.start_recording_screen(time_limit: VideoHelper.time_limit)
+      start_recording(VideoHelper.codec)
       @recording = true
       nil
     rescue StandardError => e
@@ -406,6 +420,16 @@ module VideoHelper
     end
 
     private
+
+    # An ffmpeg without H.264 still records in Appium's default format.
+    def start_recording(codec)
+      @driver.start_recording_screen(time_limit: VideoHelper.time_limit, **codec)
+    rescue StandardError => e
+      raise if codec.empty?
+
+      start_recording({})
+      VideoHelper.use_default_codec!(e.message)
+    end
 
     def discard
       cleanup

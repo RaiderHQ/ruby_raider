@@ -196,14 +196,14 @@ describe 'Example pages' do
           expect(home + pdp).not_to include('tap(', 'text(', 'driver.wait')
         end
 
-        it 'returns locator hashes from the element methods' do
-          if automation == 'cross_platform'
-            expect(home).to include("{ ios: { accessibility_id: 'product-item-1' },")
-            expect(pdp).to include("{ ios: { accessibility_id: 'add-to-cart-button' },")
-            expect(home + pdp).not_to include('element(ios:')
-          else
-            expect(home).to include("{ accessibility_id: 'product-item-1' }")
-            expect(pdp).to include("{ accessibility_id: 'add-to-cart-button' }")
+        # The app's test ids are accessibility ids on iOS and resource ids on Android.
+        it 'finds the elements by the ids that the platform has' do
+          { home => 'product-item-1', pdp => 'add-to-cart-button' }.each do |page, id|
+            on_ios = "{ accessibility_id: '#{id}' }"
+            on_android = "{ xpath: '//*[@resource-id=\"#{id}\"]' }"
+            expected = { 'ios' => "driver.find_element(#{on_ios})", 'android' => "driver.find_element(#{on_android})",
+                         'cross_platform' => "element({ ios: #{on_ios}, android: #{on_android} })" }
+            expect(page).to include(expected.fetch(automation))
           end
         end
 

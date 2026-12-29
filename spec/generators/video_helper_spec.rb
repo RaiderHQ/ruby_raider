@@ -520,6 +520,7 @@ describe 'Generated VideoHelper' do
   context 'with an appium project' do
     let(:automation) { 'ios' }
     let(:mp4) { "\x00\x00\x00\x18ftypmp42".b }
+    let(:h264) { { video_type: 'h264', pixel_format: 'yuv420p' } }
     let(:appium) { double('appium_driver', start_recording_screen: nil, stop_recording_screen: Base64.strict_encode64(mp4)) }
 
     it 'uses an AppiumRecorder that writes the mp4 as-is when kept' do
@@ -548,7 +549,7 @@ describe 'Generated VideoHelper' do
       recorder.start
 
       expect(recorder.stop(keep: true)).to end_with('video.mp4')
-      expect(appium).to have_received(:start_recording_screen).with(time_limit: 1800)
+      expect(appium).to have_received(:start_recording_screen).with(time_limit: 1800, **h264)
     end
 
     it 'warns once and does not raise when start_recording_screen fails' do
@@ -565,10 +566,34 @@ describe 'Generated VideoHelper' do
       expect(VideoHelper).not_to respond_to(:listener)
     end
 
-    it 'asks iOS for a 1800 s recording' do
+    context 'when the ffmpeg of the Appium host has no H.264' do
+      before do
+        allow(appium).to receive(:start_recording_screen).with(hash_including(h264)).and_raise(StandardError, 'ffmpeg died')
+      end
+
+      it 'keeps the video in the format that Appium uses by default, and says so once' do
+        paths = Array.new(2) do
+          recorder = VideoHelper.recorder_for(appium)
+          recorder.start
+          recorder.stop(keep: true)
+        end
+
+        expect(paths.map { |path| File.binread(path) }).to eq([mp4, mp4])
+        expect(warnings).to contain_exactly(a_string_matching(/H\.264.*browser.*ffmpeg died/))
+      end
+
+      it 'does not try H.264 again in the same run' do
+        2.times { VideoHelper.recorder_for(appium).start }
+
+        expect(appium).to have_received(:start_recording_screen).with(hash_including(h264)).once
+        expect(appium).to have_received(:start_recording_screen).with(time_limit: 1800).twice
+      end
+    end
+
+    it 'asks iOS for a 1800 s recording in H.264, which browsers play' do
       VideoHelper.recorder_for(appium).start
 
-      expect(appium).to have_received(:start_recording_screen).with(time_limit: 1800)
+      expect(appium).to have_received(:start_recording_screen).with(time_limit: 1800, **h264)
     end
 
     context 'when the project is android' do
@@ -602,7 +627,7 @@ describe 'Generated VideoHelper' do
         VideoHelper.recorder_for(appium).start
 
         expect(appium).to have_received(:start_recording_screen).with(time_limit: 180).ordered
-        expect(appium).to have_received(:start_recording_screen).with(time_limit: 1800).ordered
+        expect(appium).to have_received(:start_recording_screen).with(time_limit: 1800, **h264).ordered
       end
     end
 

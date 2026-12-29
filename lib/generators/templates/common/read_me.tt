@@ -227,7 +227,9 @@ end
 
 def first_product
 <%- if cross_platform? -%>
-  element({ ios: { accessibility_id: 'product-item-1' }, android: { accessibility_id: 'product-item-1' } })
+  element({ ios: { accessibility_id: 'product-item-1' }, android: { xpath: '//*[@resource-id="product-item-1"]' } })
+<%- elsif android? -%>
+  driver.find_element(xpath: '//*[@resource-id="product-item-1"]')
 <%- else -%>
   driver.find_element(accessibility_id: 'product-item-1')
 <%- end -%>
@@ -270,12 +272,21 @@ keeps the element it wraps as `component`, so `component.find_element(...)` sear
 
 <%- if mobile? -%>
 An element method returns a **locator**: a Ruby hash (a key and a value in curly braces) that tells Appium how to find
-the element. `{ accessibility_id: 'product-item-1' }` means "the element whose accessibility id is `product-item-1`".
+the element.
+<%- if android? -%>
+`{ xpath: '//*[@resource-id="product-item-1"]' }` means "the element whose resource id is `product-item-1`".
+<%- else -%>
+`{ accessibility_id: 'product-item-1' }` means "the element whose accessibility id is `product-item-1`".
+<%- end -%>
 These keys work on an app: `accessibility_id:`, `id:`, `xpath:` and `class_name:`.
+<%- unless ios? -%>
+On Android, `id: 'save'` means the resource id with the app's package in front, such as `com.example.app:id/save`. An app
+made with React Native, like the example app, has resource ids without a package, so find those with `xpath:`.
+<%- end -%>
 
 ```ruby
-driver.find_element(accessibility_id: 'product-item-1')
-driver.find_elements(accessibility_id: 'product-item-1')
+driver.find_element(<%= android? ? %q(xpath: '//*[@resource-id="product-item-1"]') : %q(accessibility_id: 'product-item-1') %>)
+driver.find_elements(<%= android? ? %q(xpath: '//*[@resource-id="product-item-1"]') : %q(accessibility_id: 'product-item-1') %>)
 ```
 
 `find_element` returns the first match. `find_elements` returns every match.
@@ -411,8 +422,8 @@ The shape is the same for every matcher: `expect { <%= mobile? ? 'pdp_page.add_t
 
 | Matcher | Passes when |
 |---------|-------------|
-| `have_text('Save')` | the text contains it (`exact: true` for all of it); a Regexp works too |
-| `have_value('Ann')` | the field's `value` equals it |
+| `have_text('Save')` | the text contains it (`exact: true` for all of it); a Regexp works too<%= mobile? ? '. On Android an element without text, such as an icon button, is read by its content description; text views and text fields are not. A field that shows its placeholder has no text' : '' %> |
+| `have_value('Ann')` | <%= mobile? ? "the field holds it. A field that shows only its placeholder is empty: `have_value('')`. Android before 8.0 cannot tell, so there the placeholder is the value" : "the field's `value` equals it" %> |
 | `have_attribute('type', 'text')` | the attribute equals it; with no value, the attribute is present |
 | `be_visible`, `be_hidden` | the element is displayed, or is not displayed or not there |
 | `be_enabled`, `be_disabled` | the element is enabled, or is not |
@@ -450,8 +461,8 @@ expect { driver.find_element(id: 'status').text }.to eq('answered by /api')
 
 ### Gestures
 
-`helpers/gesture_helper.rb` holds `swipe`, `scroll` and `scroll_to`. Every page includes it. They use the platform's own
-`mobile:` commands, so they work on iOS and Android, and they do not wait.
+`helpers/gesture_helper.rb` holds `swipe`, `scroll` and `scroll_to`. Every page includes it. They work on iOS and
+Android, and they do not wait.
 
 ```ruby
 swipe('left', element)
@@ -460,10 +471,21 @@ scroll_to({ accessibility_id: 'footer' }).click
 ```
 
 - `swipe(direction, element = nil)` and `scroll(direction, element = nil)` take `'up'`, `'down'`, `'left'` or `'right'`. With
-  an element they act on it; without one, on the whole screen.
-- `scroll_to(locator)` looks for the element without waiting, scrolls the screen and looks again, up to `max_scrolls`
-  times (10), then fails. Change the direction with `direction: 'up'`. It returns the element, so `scroll_to(...).click`
-  works. An element that appears late near the top can be scrolled past, so first wait for something on the screen.
+  an element they act on it; without one, on the middle of the screen, away from the system gestures at the edges. Only
+  an iOS swipe takes the whole app. On Android the gesture stays inside the list with the most room for it, also when
+  that list is near an edge, and takes the middle of the screen when no list has enough room. One scroll moves a little
+  over half a screen, or less in a short list. Inside an element, an iOS scroll is a quick swipe that can skip rows.
+- On Android, give the list itself when it is narrow, only one or two rows high, or a carousel next to a larger list:
+  `scroll('down', list)`. Without it the gesture can miss the list, or press a row in the larger one.
+- With the keyboard open, Android closes it before a gesture on the screen: it sends Escape and then Back if the keyboard
+  is still there, so on a slow emulator the app can go back a screen. iOS often cannot close it, so there the gesture stays
+  above the keyboard and a scroll moves about a quarter of a screen.
+- `scroll_to(locator)` looks for the element without waiting, scrolls the screen and looks again until it is visible.
+  It gives up after 15 scrolls, about eight screens; `max_scrolls: 5` sets another number, and a short list can need
+  more. Change the direction with `direction: 'up'`. It returns the element, so `scroll_to(...).click` works.
+- An element behind the iOS keyboard does not count as visible, and the error says that the keyboard covers it. On Android
+  `scroll_to` closes the keyboard first. That also closes open suggestions, so click those directly, without `scroll_to`.
+- An element that appears late near the top can be scrolled past, so first wait for something on the screen.
 - `hide_keyboard`, `back` and the other Appium commands are on `driver`, and do not wait.
 <%- end -%>
 
@@ -776,6 +798,10 @@ The video is a `video.webm` built from page screenshots with ffmpeg.
 - Appium's screen recording needs `ffmpeg` on the Appium server host's `PATH` (this machine only when Appium runs
   here): always for iOS (XCUITest), and for Android when a recording is longer than 180 s. Without it, recording
   fails with one `[video]` line and the tests run as usual.
+<%- unless android? -%>
+- iOS videos are H.264, so they play in browsers. If that `ffmpeg` cannot make H.264, you get one `[video]` line and
+  Motion JPEG videos: browsers do not play those, but players such as VLC do.
+<%- end -%>
 <%- if cross_platform? -%>
 - Each test records for at most 1800 s on iOS and 180 s on Android, so Android needs no ffmpeg on the Appium host.
 <%- elsif ios? -%>

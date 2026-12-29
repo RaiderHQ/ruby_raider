@@ -334,10 +334,18 @@ describe 'Generated Readme: How the framework works' do
           expect(section[/^### Settings\n.*?(?=^### )/m]).to include('no `config/config.yml`') unless automation == 'cross_platform'
         end
 
+        it 'shows the locators that work for the example app' do
+          section = section_of(readme)
+          expect(section.include?('@resource-id="product-item-1"')).to be(automation != 'ios')
+          expect(section.include?("accessibility_id: 'product-item-1'")).to be(automation != 'android')
+        end
+
         it 'documents the gestures and the assertions' do
           section = section_of(readme)
           gestures = section[/^### Gestures\n.*?(?=^### )/m].gsub(/\s+/, ' ')
           expect(gestures).to include("swipe('left', element)", "scroll('down')", 'scroll_to({ accessibility_id: ')
+          expect(gestures).to include('an iOS swipe', 'can skip rows', 'sends Escape and then Back')
+          expect(section).to include('text views and text fields are not')
           expect(section[/^### Assertions\n.*?(?=^### )/m]).to include('have_text', 'expect { pdp_page.add_to_cart_button }')
         end
 

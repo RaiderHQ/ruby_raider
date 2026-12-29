@@ -19,60 +19,244 @@ module GestureHelper
     Gesture.new(driver, :scroll, direction).perform(element)
   end
 
-  # Scrolls the screen between single attempts to find the element, up to max_scrolls times.
-  def scroll_to(locator, direction: 'down', max_scrolls: 10)
-    gesture = Gesture.new(driver, :scroll, direction)
-    scrolls = 0
-    begin
-      Raider::Wait.immediately { driver.find_element(locator) }
-    rescue Selenium::WebDriver::Error::NoSuchElementError
-      if scrolls >= max_scrolls
-        raise Selenium::WebDriver::Error::NoSuchElementError,
-              "unable to locate #{Raider::Locator.describe([locator])} after #{scrolls} scrolls"
-      end
-
-      gesture.perform(nil)
-      scrolls += 1
-      retry
-    end
+  # Scrolls the screen until the element is visible, up to max_scrolls times. One scroll moves the content a little
+  # over half a screen, so the default goes about eight screens.
+  def scroll_to(locator, direction: 'down', max_scrolls: 15)
+    Gesture.new(driver, :scroll, direction).reach(locator, max_scrolls)
   end
 
-  # A swipe or scroll through the platform's own mobile: command, as appium_lib issues them.
+  # A swipe or scroll through the platform's own mobile: command, or a drag for what iOS has no safe command for:
+  # its mobile: scroll focuses a field it starts on and types on an open keyboard, and its swipe flicks past content.
+  # :reek:TooManyConstants { max_constants: 9 }
   class Gesture
     DIRECTIONS = %w[up down left right].freeze
     COMMANDS = {
-      ios: { swipe: 'mobile: swipe', scroll: 'mobile: scroll' }.freeze,
+      ios: { swipe: 'mobile: swipe', scroll: 'mobile: swipe' }.freeze,
       android: { swipe: 'mobile: swipeGesture', scroll: 'mobile: scrollGesture' }.freeze
     }.freeze
+    OPPOSITE = { 'up' => 'down', 'down' => 'up', 'left' => 'right', 'right' => 'left' }.freeze
     PERCENT = 0.75
+    # The edges of the screen belong to the system: home at the bottom, notifications at the top, back at the sides.
+    # So whole-screen gestures stay in the middle.
+    MIDDLE = (0.2..0.8).freeze
+    # The rows above a keyboard and its toolbar, in portrait and landscape.
+    ABOVE_KEYBOARD = (0.15..0.4).freeze
+    # As far as a gesture may go for a list that is mostly outside the middle, without starting a system gesture.
+    INSIDE_EDGES = (0.1..0.9).freeze
+    # The smallest part of the screen that is worth a drag.
+    SMALLEST_DRAG = 0.05
+    # iOS leaves the keyboard's top margin out of its bounds, so its bar ends up to this many points above them.
+    KEYBOARD_MARGIN = 40
 
     def initialize(driver, kind, direction)
       @driver = driver
-      @device = driver.appium_device.to_s.downcase.to_sym
-      @command = COMMANDS.dig(@device, kind)
-      raise NotImplementedError, "#{kind} has no gesture for #{driver.appium_device.inspect}; only :ios and :android" unless @command
+      @kind = kind
+      raise NotImplementedError, "#{kind} has no gesture for #{driver.appium_device.inspect}; only :ios and :android" unless command
 
       @direction = direction.to_s
       raise ArgumentError, "direction must be up, down, left or right; got #{direction.inspect}" unless DIRECTIONS.include?(@direction)
+
+      # iOS takes the way the finger goes, and the content follows the finger.
+      @direction = OPPOSITE.fetch(@direction) if ios? && kind == :scroll
     end
 
     # element: the raw element to act on, or nil for the whole screen.
     def perform(element)
-      @driver.execute_script(@command, arguments(element))
+      return on_element(element) if element
+
+      # Inside a web page the driver measures the page, but a gesture needs the points of the screen.
+      @driver.driver.within_context('NATIVE_APP') { ios? ? on_ios_screen : on_android_screen }
+    end
+
+    # Scrolls until nothing keeps the element from being used. iOS also finds elements that are still off the screen,
+    # so being found is not enough. Android calls an element behind the keyboard visible, so the keyboard closes first.
+    def reach(locator, max_scrolls)
+      keyboard_stays? unless ios?
+      scrolls = 0
+      loop do
+        element, problem = look_for(locator)
+        return element unless problem
+        raise not_reached(problem, scrolls) if scrolls >= max_scrolls
+
+        perform(nil)
+        scrolls += 1
+      end
     end
 
     private
 
-    def arguments(element)
-      return { direction: @direction, element: element&.id }.compact if @device == :ios
-
-      area = element ? { elementId: element.id } : screen
-      area.merge(direction: @direction, percent: PERCENT)
+    def device
+      @driver.appium_device.to_s.downcase.to_sym
     end
 
-    def screen
-      rect = @driver.window_rect
-      { left: rect.x, top: rect.y, width: rect.width, height: rect.height }
+    def command
+      COMMANDS.dig(device, @kind)
+    end
+
+    def ios?
+      device == :ios
+    end
+
+    def look_for(locator)
+      name = Raider::Locator.describe([locator])
+      element = Raider::Wait.immediately { @driver.find_element(locator) }
+      return [element, "found #{name}, but the keyboard covers it"] if covered?(element, locator)
+
+      [element, element.displayed? ? nil : "found #{name}, but it was not visible"]
+    rescue Selenium::WebDriver::Error::NoSuchElementError, Selenium::WebDriver::Error::StaleElementReferenceError
+      [nil, "unable to locate #{name}"]
+    end
+
+    def not_reached(problem, scrolls)
+      Selenium::WebDriver::Error::NoSuchElementError.new("#{problem} after #{scrolls} scrolls")
+    end
+
+    def native?
+      @driver.driver.current_context == 'NATIVE_APP'
+    end
+
+    # iOS taps the middle of an element, so behind the keyboard it would press a key. A button of the bar above the
+    # keyboard is not behind it.
+    def covered?(element, locator)
+      return false unless ios? && native? && keyboard?
+
+      screen = @driver.window_rect
+      rect = element.rect
+      top, bars = ios_keyboard(screen)
+      return false unless (top..screen.height).cover?(rect.y + (rect.height / 2))
+
+      Raider::Wait.immediately { bars.none? { |bar| bar.find_elements(locator).any? { |inner| inner.rect == rect } } }
+    end
+
+    # The top of the keyboard with the bar above it, and that bar. Other toolbars belong to the app.
+    def ios_keyboard(screen)
+      keyboard = ios_elements('Keyboard').first
+      return [screen.height * ABOVE_KEYBOARD.end, []] unless keyboard
+
+      top = top_of(keyboard.rect, screen)
+      bars = ios_elements('Toolbar').select do |bar|
+        rect = bar.rect
+        (rect.y + rect.height - top).abs <= KEYBOARD_MARGIN
+      end
+      [[top, *bars.map { |bar| bar.rect.y }].min, bars]
+    end
+
+    # In landscape iOS gives the keyboard's bounds turned, so its short side is its height.
+    def top_of(keyboard, screen)
+      keyboard.height > keyboard.width ? screen.height - keyboard.width : keyboard.y
+    end
+
+    def ios_elements(type)
+      Raider::Wait.immediately { @driver.find_elements(class_name: "XCUIElementType#{type}") }
+    end
+
+    def keyboard?
+      @driver.execute_script('mobile: isKeyboardShown')
+    rescue Selenium::WebDriver::Error::UnknownCommandError, Selenium::WebDriver::Error::UnsupportedOperationError
+      false
+    end
+
+    # Remembers a keyboard that does not close, as each try takes about two seconds.
+    def keyboard_stays?
+      @keyboard_stays ||= keyboard? && !keyboard_closes?
+    end
+
+    def keyboard_closes?
+      @driver.execute_script('mobile: hideKeyboard')
+      true
+    rescue Selenium::WebDriver::Error::WebDriverError
+      false
+    end
+
+    def on_element(element)
+      arguments = ios? ? { element: element.id } : { elementId: element.id, percent: PERCENT }
+      @driver.execute_script(command, arguments.merge(direction: @direction))
+    end
+
+    # Android closes an open keyboard first, as it can cover the whole app in landscape. If that fails, the gesture
+    # stays above it.
+    def on_android_screen
+      stays = keyboard_stays?
+      screen = @driver.window_rect
+      middle = area(screen, MIDDLE, stays ? ABOVE_KEYBOARD : MIDDLE)
+      widest = area(screen, INSIDE_EDGES, stays ? ABOVE_KEYBOARD : INSIDE_EDGES)
+      (left, right), (top, bottom) = roomiest(middle, widest, screen) || middle
+      # At the driver's own speed a scroll rolls on and skips rows. This one is in pixels a second.
+      speed = @kind == :scroll ? { speed: screen.height / 2 } : {}
+      @driver.execute_script(command, { left: left, top: top, width: right - left, height: bottom - top,
+                                        direction: @direction, percent: 1.0, **speed })
+    end
+
+    # The part of a list to drag in, from the list with the most room. A drag that starts on a header above the list
+    # does nothing, and one longer than the list skips rows.
+    def roomiest(middle, widest, screen)
+      smallest = [screen.width, screen.height].map { |length| length * SMALLEST_DRAG }
+      parts = android_lists.map { |list| middle.zip(widest, list, smallest).map { |sides| part(*sides) } }
+      parts.select(&:all?).max_by { |sides| sides.map { |low, high| high - low }.reduce(:*) }
+    end
+
+    # Other drivers may not know the uiautomator locator.
+    def android_lists
+      lists = Raider::Wait.immediately { @driver.find_elements(uiautomator: 'new UiSelector().scrollable(true)') }
+      lists.map { |list| area(list.rect, 0..1, 0..1) }
+    rescue Selenium::WebDriver::Error::StaleElementReferenceError, Selenium::WebDriver::Error::InvalidSelectorError
+      []
+    end
+
+    # What one side of a list shares with the middle, or with the widest area when that is less than a quarter of the
+    # middle. Nil when there is too little of either.
+    def part(middle, widest, list, smallest)
+      quarter = (middle.last - middle.first) / 4.0
+      [[middle, quarter], [widest, smallest]].each do |side, least|
+        low, high = side.zip(list).then { |starts, stops| [starts.max, stops.min] }
+        return [low, high] if high - low >= least
+      end
+      nil
+    end
+
+    # The left and right, and the top and bottom, of these shares of a rectangle.
+    def area(rect, columns, rows)
+      [span(rect.x, rect.width, columns), span(rect.y, rect.height, rows)]
+    end
+
+    # iOS often cannot close the keyboard, so a gesture stays above it.
+    def on_ios_screen
+      covered = keyboard?
+      return @driver.execute_script(command, { direction: @direction }) if @kind == :swipe && !covered
+
+      drag(*path(@driver.window_rect, covered ? ABOVE_KEYBOARD : MIDDLE))
+    end
+
+    # From one end of the area to the other, the way the finger goes.
+    def path(rect, rows)
+      sideways = %w[left right].include?(@direction)
+      ends = (sideways ? MIDDLE : rows).minmax
+      ends.reverse! if %w[up left].include?(@direction)
+      ends.map do |share|
+        column, row = sideways ? [share, rows.minmax.sum / 2] : [0.5, share]
+        [along(rect.x, rect.width, column), along(rect.y, rect.height, row)]
+      end
+    end
+
+    def span(start, length, shares)
+      shares.minmax.map { |share| along(start, length, share) }
+    end
+
+    def along(start, length, share)
+      (start + (length * share)).round
+    end
+
+    # The slow last point stops the content from rolling on, so nothing is scrolled past.
+    def drag(from, to)
+      last = to.zip(from).map { |stop, start| stop + (stop <=> start) }
+      finger = Selenium::WebDriver::Interactions.pointer(:touch, name: 'finger')
+      finger.create_pointer_move(duration: 0, x: from[0], y: from[1], origin: :viewport)
+      finger.create_pointer_down(:left)
+      finger.create_pointer_move(duration: 0.4, x: to[0], y: to[1], origin: :viewport)
+      finger.create_pause(0.1)
+      finger.create_pointer_move(duration: 0.1, x: last[0], y: last[1], origin: :viewport)
+      finger.create_pointer_up(:left)
+      @driver.driver.perform_actions([finger])
     end
   end
 end
