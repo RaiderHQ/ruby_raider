@@ -1,0 +1,15 @@
+module Raider
+  module Matchers
+    module NativeElement
+      ANDROID_FIELD: Regexp
+
+      def self.platform: (untyped subject) -> Symbol?
+      def self.ios_value: (untyped element) -> untyped
+      def self.android_value: (untyped element) -> untyped
+      def self.android_description: (untyped element) -> String
+
+      # private singleton helper
+      def self.hint?: (untyped element) -> bool
+    end
+  end
+end

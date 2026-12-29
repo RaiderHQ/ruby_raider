@@ -411,8 +411,8 @@ The shape is the same for every matcher: `expect { <%= mobile? ? 'pdp_page.add_t
 
 | Matcher | Passes when |
 |---------|-------------|
-| `have_text('Save')` | the text contains it (`exact: true` for all of it); a Regexp works too |
-| `have_value('Ann')` | the field's `value` equals it |
+| `have_text('Save')` | the text contains it (`exact: true` for all of it); a Regexp works too<%= mobile? ? '. On Android an element without text, such as an icon button, is read by its content description' : '' %> |
+| `have_value('Ann')` | <%= mobile? ? "the field holds it. A field that shows only its placeholder is empty: `have_value('')`" : "the field's `value` equals it" %> |
 | `have_attribute('type', 'text')` | the attribute equals it; with no value, the attribute is present |
 | `be_visible`, `be_hidden` | the element is displayed, or is not displayed or not there |
 | `be_enabled`, `be_disabled` | the element is enabled, or is not |
