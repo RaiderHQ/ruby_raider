@@ -44,6 +44,18 @@ describe 'Azure Pipelines content' do
         )
       end
 
+      it 'publishes the JUnit report to the Tests tab after the tests, also when they fail' do
+        steps = yml['jobs'][0]['steps']
+        publish = steps.index { |s| s['task'] == 'PublishTestResults@2' }
+        expect(publish).to be > steps.index { |s| s['script'] == run_command }
+        expect(steps[publish]).to include(
+          'condition' => 'succeededOrFailed()',
+          'inputs' => { 'testResultsFormat' => 'JUnit', 'testResultsFiles' => 'raider-results/junit*.xml',
+                        'testRunTitle' => 'RSpec', 'mergeTestResults' => true }
+        )
+        expect(read_generated(name, 'Readme.md')).to include('Tests tab')
+      end
+
       it 'caches the ffmpeg dir keyed on the ffmpeg version and Gemfile.lock, then installs ffmpeg, before the tests' do
         steps = yml['jobs'][0]['steps']
         cache = steps.index { |s| s['task'] == 'Cache@2' }

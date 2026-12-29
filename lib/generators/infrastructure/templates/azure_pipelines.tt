@@ -38,6 +38,15 @@ jobs:
           RAIDER_TOKEN: $(RAIDER_TOKEN)
           RAIDER_ENDPOINT: $(RAIDER_ENDPOINT)
           RAIDER_QUARANTINE: 1
+      # Fills the Tests tab. Only the Run tests step decides whether the build fails.
+      - task: PublishTestResults@2
+        displayName: Show results in the Tests tab
+        condition: succeededOrFailed()
+        inputs:
+          testResultsFormat: JUnit
+          testResultsFiles: raider-results/junit*.xml
+          testRunTitle: RSpec
+          mergeTestResults: true
       - task: PublishPipelineArtifact@1
         condition: always()
         inputs: { targetPath: raider-results, artifact: raider-results-$(System.JobPositionInPhase)-$(System.JobAttempt) }
