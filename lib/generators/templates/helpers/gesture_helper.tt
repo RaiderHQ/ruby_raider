@@ -45,8 +45,7 @@ module GestureHelper
     def initialize(driver, kind, direction)
       @driver = driver
       @kind = kind
-      @command = COMMANDS.dig(device, kind)
-      raise NotImplementedError, "#{kind} has no gesture for #{driver.appium_device.inspect}; only :ios and :android" unless @command
+      raise NotImplementedError, "#{kind} has no gesture for #{driver.appium_device.inspect}; only :ios and :android" unless command
 
       @direction = direction.to_s
       raise ArgumentError, "direction must be up, down, left or right; got #{direction.inspect}" unless DIRECTIONS.include?(@direction)
@@ -83,6 +82,10 @@ module GestureHelper
       @driver.appium_device.to_s.downcase.to_sym
     end
 
+    def command
+      COMMANDS.dig(device, @kind)
+    end
+
     def ios?
       device == :ios
     end
@@ -106,6 +109,11 @@ module GestureHelper
       false
     end
 
+    # Remembers a keyboard that does not close, as each try takes about two seconds.
+    def keyboard_stays?
+      @keyboard_stays ||= keyboard? && !keyboard_closes?
+    end
+
     def keyboard_closes?
       @driver.execute_script('mobile: hideKeyboard')
       true
@@ -115,24 +123,24 @@ module GestureHelper
 
     def on_element(element)
       arguments = ios? ? { element: element.id } : { elementId: element.id, percent: PERCENT }
-      @driver.execute_script(@command, arguments.merge(direction: @direction))
+      @driver.execute_script(command, arguments.merge(direction: @direction))
     end
 
     # Android closes an open keyboard first, as it can cover the whole app in landscape. If that fails, the gesture
     # stays above it.
     def on_android_screen
-      rows = keyboard? && !keyboard_closes? ? ABOVE_KEYBOARD : MIDDLE
+      rows = keyboard_stays? ? ABOVE_KEYBOARD : MIDDLE
       rect = @driver.window_rect
-      @driver.execute_script(@command, { left: along(rect.x, rect.width, MIDDLE.begin), top: along(rect.y, rect.height, rows.begin),
-                                         width: (rect.width * (MIDDLE.end - MIDDLE.begin)).round,
-                                         height: (rect.height * (rows.end - rows.begin)).round,
-                                         direction: @direction, percent: 1.0 })
+      @driver.execute_script(command, { left: along(rect.x, rect.width, MIDDLE.begin), top: along(rect.y, rect.height, rows.begin),
+                                        width: (rect.width * (MIDDLE.end - MIDDLE.begin)).round,
+                                        height: (rect.height * (rows.end - rows.begin)).round,
+                                        direction: @direction, percent: 1.0 })
     end
 
     # iOS often cannot close the keyboard, so a gesture stays above it.
     def on_ios_screen
       covered = keyboard?
-      return @driver.execute_script(@command, { direction: @direction }) if @kind == :swipe && !covered
+      return @driver.execute_script(command, { direction: @direction }) if @kind == :swipe && !covered
 
       drag(*path(@driver.window_rect, covered ? ABOVE_KEYBOARD : MIDDLE))
     end

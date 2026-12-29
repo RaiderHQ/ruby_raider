@@ -12,13 +12,11 @@ class GestureDriver
     def displayed? = visible
   end
 
-  attr_reader :appium_device, :drags, :contexts
-  attr_accessor :window_rect
-  attr_writer :native_rect
+  attr_reader :appium_device, :drags, :contexts, :rects
 
   def initialize(device)
     @appium_device = device
-    @window_rect = Rect.new(0, 10, 400, 800)
+    @rects = Hash.new(Rect.new(0, 10, 400, 800))
     @drags = []
     @contexts = []
   end
@@ -31,14 +29,17 @@ class GestureDriver
     @drags << fingers.map(&:encode)
   end
 
-  # In a web page the driver measures the page, not the screen.
+  # In a web page the driver measures the page, not the screen, so each context can have its own size in rects.
+  def window_rect = @rects[@contexts.last]
+
+  def window_rect=(rect)
+    @rects.default = rect
+  end
+
   def within_context(context)
-    page = @window_rect
     @contexts << context
-    @window_rect = @native_rect || page
     yield
   ensure
-    @window_rect = page
     @contexts << :back
   end
 
@@ -117,7 +118,7 @@ describe 'gesture_helper template' do
 
     it 'measures the screen, not the web page, and goes back to the page' do
       driver.window_rect = GestureDriver::Rect.new(0, 0, 980, 1700)
-      driver.native_rect = GestureDriver::Rect.new(0, 0, 400, 800)
+      driver.rects['NATIVE_APP'] = GestureDriver::Rect.new(0, 0, 400, 800)
       page.scroll('down')
       expect(driver.points).to eq([[[200, 640], [200, 160], [200, 159]]])
       expect(driver.contexts).to eq(['NATIVE_APP', :back])
@@ -183,6 +184,21 @@ describe 'gesture_helper template' do
       page.scroll('down')
     end
 
+    it 'tries only once to close a keyboard that does not close, as each try takes two seconds' do
+      allow(driver).to receive(:find_element).and_raise(Selenium::WebDriver::Error::NoSuchElementError, 'gone')
+      allow(driver).to receive(:execute_script).with('mobile: isKeyboardShown').and_return(true)
+      expect(driver).to receive(:execute_script).with('mobile: hideKeyboard').once
+                                                .and_raise(Selenium::WebDriver::Error::UnknownError, 'cannot be hidden')
+      expect(driver).to receive(:execute_script).with('mobile: scrollGesture', hash_including(top: 130, height: 200)).exactly(3).times
+      expect { page.scroll_to({ id: 'footer' }, max_scrolls: 3) }.to raise_error(Selenium::WebDriver::Error::NoSuchElementError)
+    end
+
+    it 'does not hide another error of the question about the keyboard' do
+      allow(driver).to receive(:execute_script).with('mobile: isKeyboardShown')
+                                               .and_raise(Selenium::WebDriver::Error::InvalidSessionIdError, 'session ended')
+      expect { page.scroll('down') }.to raise_error(Selenium::WebDriver::Error::InvalidSessionIdError)
+    end
+
     [Selenium::WebDriver::Error::UnknownCommandError, Selenium::WebDriver::Error::UnsupportedOperationError].each do |error|
       it "scrolls with a driver that answers the question about the keyboard with #{error.name[/\w+\z/]}" do
         allow(driver).to receive(:execute_script).with('mobile: isKeyboardShown').and_raise(error, 'unknown')
@@ -193,7 +209,7 @@ describe 'gesture_helper template' do
 
     it 'measures the screen, not the web page, and goes back to the page' do
       driver.window_rect = GestureDriver::Rect.new(0, 0, 300, 500)
-      driver.native_rect = GestureDriver::Rect.new(0, 0, 400, 800)
+      driver.rects['NATIVE_APP'] = GestureDriver::Rect.new(0, 0, 400, 800)
       expect_gesture('mobile: scrollGesture', { left: 80, top: 160, width: 240, height: 480, direction: 'down', percent: 1.0 })
       page.scroll('down')
       expect(driver.contexts).to eq(['NATIVE_APP', :back])
