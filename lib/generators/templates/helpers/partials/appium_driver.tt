@@ -13,7 +13,9 @@
   end
 
   def parsed_caps
-    platform_caps['appium:options']['app'] = parse_app_path(platform_caps['appium:options']['app'])
+    options = platform_caps['appium:options']
+    options['app'] = parse_app_path(options['app'])
+    choose_device(options)
     platform_caps
   end
 
@@ -25,7 +27,9 @@
 
   def parsed_caps
     caps = YAML.load_file('config/capabilities.yml')
-    caps['appium:options']['app'] = app_path(caps['appium:options']['app'])
+    options = caps['appium:options']
+    options['app'] = app_path(options['app'])
+    choose_device(options)
     caps
   end
 
@@ -34,6 +38,16 @@
     File.expand_path(env_value('APP_PATH') || path, Dir.pwd)
   end
 <%- end -%>
+
+  # RAIDER_UDID picks a device for one run. The name and version in capabilities.yml belong to another one.
+  def choose_device(options)
+    udid = env_value('RAIDER_UDID')
+    return unless udid
+
+    options.delete('deviceName')
+    options.delete('platformVersion')
+    options['udid'] = udid
+  end
 
   # Nil for a variable that is empty, as CI passes one that has no value.
   def env_value(name)

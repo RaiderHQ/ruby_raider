@@ -164,8 +164,9 @@ iOS, `UiAutomator2` on Android) and `app`, the path to the app file.
 The `browserstack` part is used instead when you run with `TEST_ENV=browserstack`.
 
 `APP_PATH` overrides `app` for one run, for example `APP_PATH=build/MyApp.<%= android? ? 'apk' : 'app' %> bundle exec rspec`.
+`RAIDER_UDID` picks the device by its id for one run, instead of `deviceName` and `platformVersion`<%= android? ? ': `adb devices` lists them' : (ios? ? ': `xcrun simctl list devices` lists the simulators' : '') %>.
 <%- unless azure? -%>
-The GitHub workflow sets it to the app it downloads.
+The GitHub workflow sets <%= android? ? '`APP_PATH`' : 'both' %> for the app it downloads<%= android? ? '' : ' and the simulator it starts' %>.
 <%- end -%>
 <%- unless android? -%>
 
