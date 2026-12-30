@@ -154,9 +154,10 @@ module RubyRaider
         []
       end
 
-      # The ruby first, then the spec files (no need to ask the OS about a schedule that can't run), then the OS
+      # The ruby and the start script first, then the spec files (no need to ask the OS about a schedule that can't run), then the OS
       def os_state(schedule)
         return RUBY_NOT_FOUND unless ruby_found?(schedule)
+        return STARTER_MISSING if schedule.starter && !Starter.installed?(@project.root)
 
         missing = schedule.selection.missing_file(@project.root)
         return "test file not found: #{missing}" if missing

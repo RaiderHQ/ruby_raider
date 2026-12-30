@@ -62,7 +62,7 @@ RSpec.describe RubyRaider::Schedules::RunWrapper do # rubocop:disable RSpec/File
 
       expect(wrapper.run('nightly')).to eq(0)
       expect(calls.first[:argv]).to eq([entry.ruby, entry.bundle, 'exec', 'rspec'])
-      expect([calls.first[:chdir], calls.first[:env]['BUNDLE_GEMFILE']]).to eq([dir, File.join(dir, 'Gemfile')])
+      expect([calls.first[:chdir], *calls.first[:env].values_at('BUNDLE_GEMFILE', 'BUNDLE_AUTO_INSTALL')]).to eq([dir, File.join(dir, 'Gemfile'), 'false'])
     end
 
     it 'records the run line with counts, trigger and the report copy, and no messages' do
@@ -185,7 +185,7 @@ RSpec.describe RubyRaider::Schedules::RunWrapper do # rubocop:disable RSpec/File
     it 'sets no Bundler setting but the Gemfile when none was captured' do
       wrapper.run('nightly')
 
-      expect(calls.last[:env].keys.grep(/\ABUNDLE_/)).to eq(%w[BUNDLE_GEMFILE])
+      expect(calls.last[:env].keys.grep(/\ABUNDLE_/)).to contain_exactly('BUNDLE_GEMFILE', 'BUNDLE_AUTO_INSTALL')
     end
 
     it 'counts tries: one with no retries' do

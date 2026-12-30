@@ -118,10 +118,11 @@ module RubyRaider
 
       # Spec §4a: the inherited values are dropped first (nil unsets), then retries and headless are set.
       # config/config.yml is never written. The captured BUNDLE_ENV values are set again: rspec runs in the
-      # unbundled env, which drops every BUNDLE_* the OS entry set.
+      # unbundled env, which drops every BUNDLE_* the OS entry set. No auto_install: that outranks the user's
+      # Bundler config, though not the project's.
       def env(schedule)
         show = schedule.show_browser
-        run = { 'BUNDLE_GEMFILE' => @project.path('Gemfile'), 'RETRY_COUNT' => (schedule.retries + 1).to_s,
+        run = { 'BUNDLE_GEMFILE' => @project.path('Gemfile'), 'BUNDLE_AUTO_INSTALL' => 'false', 'RETRY_COUNT' => (schedule.retries + 1).to_s,
                 'RSPEC_RETRY_RETRY_COUNT' => nil, 'HEADLESS' => show ? nil : 'true', 'RAIDER_SHOW_BROWSER' => show ? '1' : nil }
         gem_env(schedule).merge(schedule.bundle_env).merge(run)
       end

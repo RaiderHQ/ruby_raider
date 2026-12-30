@@ -36,7 +36,7 @@ RSpec.describe RubyRaider::Schedules::Schedule do # rubocop:disable RSpec/FilePa
     schedule = build(every: 'week', on: 'tue', retries: 2, notify: true, show_browser: true)
     hash = schedule.to_h
 
-    expect(hash.keys).to eq(%w[name every at on retries notify show_browser selection os_id ruby bundle gem_env created_at])
+    expect(hash.keys).to eq(%w[name every at on retries notify show_browser selection os_id ruby bundle gem_env starter created_at])
     expect(hash.slice('name', 'every', 'at', 'on', 'retries', 'notify', 'show_browser', 'selection', 'created_at'))
       .to eq({ 'name' => 'nightly', 'every' => 'week', 'at' => '08:00', 'on' => 'tue', 'retries' => 2, 'notify' => true,
                'show_browser' => true, 'selection' => { 'kind' => 'all' }, 'created_at' => '2026-11-09T10:00:00Z' })
@@ -109,7 +109,7 @@ RSpec.describe RubyRaider::Schedules::Schedule do # rubocop:disable RSpec/FilePa
       allow(described_class).to receive(:captured_bundle_env).and_return(settings)
       schedule = build
 
-      expect(schedule.to_h.keys.last(3)).to eq(%w[gem_env bundle_env created_at])
+      expect(schedule.to_h.keys.last(4)).to eq(%w[gem_env bundle_env starter created_at])
       expect(described_class.from_h(schedule.to_h, dir, host_os: mac).bundle_env).to eq(settings)
     end
 

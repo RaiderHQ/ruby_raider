@@ -405,6 +405,19 @@ RSpec.describe RubyRaider::Schedules::Scheduler do # rubocop:disable RSpec/FileP
                'ruby' => 'Ruby not found: re-schedule', 'unknown' => 'unknown (task list ?unreadable?)')
     end
 
+    it 'says when the start script is gone or empty, only for a schedule whose OS entry runs it' do
+      %w[older newer].each { |name| add(name) }
+      edit_yml { |entries| entries.find { |entry| entry['name'] == 'older' }.delete('starter') }
+      script = File.join(dir, '.raider/schedules/start.rb')
+      states = [-> { File.write(script, '') }, -> { FileUtils.rm(script) }, -> { add('newer') }].map do |change|
+        change.call
+        listed['schedules'].to_h { |row| [row['name'], row['os_state']] }
+      end
+      missing = { 'older' => 'ok', 'newer' => 'start script missing: re-schedule' }
+
+      expect(states).to eq([missing, missing, { 'older' => 'ok', 'newer' => 'ok' }])
+    end
+
     it "adds a row for each of this project's OS entries that schedules.yml lacks, and ignores every other id" do
       add
       prefix = RubyRaider::Schedules::Schedule.os_id_prefix_for(dir)

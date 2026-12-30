@@ -11,7 +11,7 @@ require_relative 'run_log'
 
 module RubyRaider
   module Schedules
-    # Records a scheduled run whose `bundle check` failed, as RunWrapper records one that could not start: a
+    # Records a scheduled run whose check of the project's gems failed (Starter), as RunWrapper records one that could not start: a
     # setup_error line in runs.jsonl, one line of output and, with notify on, a notification. It runs from the
     # copy in start.rb (Starter), where Raider and the project's gems may be missing: only Ruby's own libraries.
     # :reek:TooManyInstanceVariables { max_instance_variables: 5 } -- the run, and the injected stream and notifier
@@ -21,8 +21,8 @@ module RubyRaider
         def path(relative) = File.join(root, relative)
       end
       EXIT = 2
-      # What `bundle check` exits with when gems are missing; a broken Gemfile or a wrong Ruby has its own code
-      MISSING = 1
+      # What the check in start.rb exits with when gems are missing
+      MISSING = 75
 
       def initialize(name, root, check_status, out: $stdout, notifier: Notifier.new)
         @name = name
@@ -36,13 +36,21 @@ module RubyRaider
       def call
         entry = saved_entry
         record if entry
-        text = @missing ? 'some gems are not installed. Run bundle install in the project.' : 'bundle check failed.'
+        text = reason
         @out.puts("Schedule #{@name} could not start: #{text}")
         @notifier.notify("Ruby Raider: #{@name} failed", "Could not start: #{text}") if entry && entry['notify'] == true
         EXIT
       end
 
       private
+
+      # Windows tasks keep no scheduler.log
+      def reason
+        return 'some gems are not installed. Run bundle install in the project.' if @missing
+
+        details = Gem.win_platform? ? 'the run output' : "#{Kind::TESTS.dir}/#{@name}/scheduler.log"
+        "the project's gems could not be checked, see #{details}"
+      end
 
       def saved_entry
         data = YAML.safe_load(File.read(@folder.path("#{Kind::TESTS.dir}/schedules.yml"), encoding: Encoding::UTF_8))

@@ -10,6 +10,8 @@ module RubyRaider
     module SchedulerSteps
       RUBY_NOT_FOUND = 'Ruby not found: re-schedule'
 
+      STARTER_MISSING = 'start script missing: re-schedule'
+
       private
 
       # Writes the yml; when that fails the OS entry just installed is removed, so neither names the schedule

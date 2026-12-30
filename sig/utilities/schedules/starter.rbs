@@ -7,6 +7,7 @@ module RubyRaider
       REFUSE: String
 
       def self.text: () -> String
+      def self.installed?: (String root) -> bool
       def self.install: (Project project) -> void
     end
 
@@ -32,6 +33,7 @@ module RubyRaider
 
       private
 
+      def reason: () -> String
       def saved_entry: () -> Hash[String, untyped]?
       def record: () -> void
     end
