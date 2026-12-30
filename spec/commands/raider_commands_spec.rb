@@ -78,6 +78,21 @@ RSpec.describe RubyRaider::Raider do # rubocop:disable RSpec/FilePath
     end
   end
 
+  # In this process: a menu that starts after all would wait for a key and never end
+  describe 'new with a help option' do
+    before do
+      allow(MenuGenerator).to receive(:new).and_raise('started the menu')
+      allow(InvokeGenerators).to receive(:generate_framework).and_raise('created a project')
+    end
+
+    ['new --help', 'new -h', 'n --help', 'new my_project --help', 'new my_project -p framework:rspec automation:selenium -h'].each do |line|
+      it "shows the help for #{line}" do
+        expect { described_class.start(line.split) }
+          .to output(/\AUsage:.*new \[PROJECT_NAME\].*--parameters.*--accessibility/m).to_stdout
+      end
+    end
+  end
+
   describe 'version command' do
     it 'outputs the version from lib/version' do
       expected_version = File.read(File.expand_path('../../lib/version', __dir__)).strip

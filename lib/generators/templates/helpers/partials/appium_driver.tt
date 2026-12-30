@@ -3,34 +3,56 @@
   end
 <%- if cross_platform? -%>
 
+  # RAIDER_PLATFORM (ios or android) overrides config.yml for one run.
   def platform
-    @platform ||= YAML.load_file('config/config.yml')['platform'].to_s
+    @platform ||= env_value('RAIDER_PLATFORM')&.downcase || YAML.load_file('config/config.yml')['platform'].to_s
   end
 
   def platform_caps
-    @platform_caps ||= YAML.load_file('config/capabilities.yml')[platform]
+    @platform_caps ||= YAML.load_file('config/capabilities.yml').fetch(platform)
   end
 
   def parsed_caps
-    platform_caps['appium:options']['app'] = parse_app_path(platform_caps['appium:options']['app'])
+    options = platform_caps['appium:options']
+    options['app'] = parse_app_path(options['app'])
+    choose_device(options)
     platform_caps
   end
 
+  # APP_PATH overrides the app in capabilities.yml for one run.
   def parse_app_path(path)
-    File.expand_path(path, Dir.pwd)
+    File.expand_path(env_value('APP_PATH') || path, Dir.pwd)
   end
 <%- else -%>
 
   def parsed_caps
     caps = YAML.load_file('config/capabilities.yml')
-    caps['appium:options']['app'] = app_path(caps['appium:options']['app'])
+    options = caps['appium:options']
+    options['app'] = app_path(options['app'])
+    choose_device(options)
     caps
   end
 
+  # APP_PATH overrides the app in capabilities.yml for one run.
   def app_path(path)
-    File.expand_path(path, Dir.pwd)
+    File.expand_path(env_value('APP_PATH') || path, Dir.pwd)
   end
 <%- end -%>
+
+  # RAIDER_UDID picks a device for one run. The name and version in capabilities.yml belong to another one.
+  def choose_device(options)
+    udid = env_value('RAIDER_UDID')
+    return unless udid
+
+    options.delete('deviceName')
+    options.delete('platformVersion')
+    options['udid'] = udid
+  end
+
+  # Nil for a variable that is empty, as CI passes one that has no value.
+  def env_value(name)
+    ENV[name] unless ENV[name].to_s.empty?
+  end
 
   <%= partial('browserstack_config', strip: true) %>
 

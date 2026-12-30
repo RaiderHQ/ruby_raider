@@ -10,6 +10,7 @@ jobs:
 <%- if ios? || cross_platform? -%>
   ios-tests:
     runs-on: macos-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: ruby/setup-ruby@v1
@@ -23,6 +24,7 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           repo: RaiderHQ/raider_test_app
           workflow: build-ios.yml
+          branch: main
           name: raider-test-app-ios
           path: apps/
 
@@ -31,11 +33,30 @@ jobs:
           cd apps
           unzip RaiderTestApp.app.zip
 
+      # An iPhone 17 with the newest iOS on this runner, or else another iPhone. RAIDER_UDID gives it to the tests.
       - name: Start iOS Simulator
-        uses: futureware-tech/simulator-action@v3
-        with:
-          model: 'iPhone 15'
-          os_version: '17'
+        id: simulator
+        timeout-minutes: 10
+        run: |
+          udid=$(xcrun simctl list devices available --json | ruby -rjson -e '
+            runtimes = JSON.parse($stdin.read)["devices"].map do |runtime, devices|
+              os, *version = runtime.split(".").last.split("-")
+              [os, version.map(&:to_i), devices]
+            end
+            all = runtimes.sort_by { |_, version, _| version }.reverse.flat_map do |os, version, devices|
+              devices.map { |device| [device["name"], "#{device["name"]} (#{os} #{version.join(".")})", device["udid"]] }
+            end
+            phones = all.select { |name, _, _| name.start_with?("iPhone") }
+            _, label, udid = phones.find { |name, _, _| name == "iPhone 17" } || phones.first
+            unless udid
+              there = all.empty? ? "nothing" : all.map { |_, text, _| text }.join(", ")
+              abort "::error::This runner has no iPhone simulator. Available: #{there}"
+            end
+            warn "Using #{label}"
+            puts udid
+          ')
+          xcrun simctl bootstatus "$udid" -b
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
 
       - name: Install and start Appium
         run: |
@@ -60,10 +81,14 @@ jobs:
         # RAIDER_ENDPOINT: your Raider Hideout URL (repository variable); RAIDER_TOKEN: a project token (secret).
         env:
           APP_PATH: ${{ github.workspace }}/apps/RaiderTestApp.app
+          RAIDER_UDID: ${{ steps.simulator.outputs.udid }}
           RAIDER_TOKEN: ${{ secrets.RAIDER_TOKEN }}
           RAIDER_ENDPOINT: ${{ vars.RAIDER_ENDPOINT }}
           RAIDER_QUARANTINE: "1"
 <%- if cross_platform? -%>
+          RAIDER_PLATFORM: ios
+          # Both jobs run all tests, each on its own phone. The numbers make the Raider gate wait for both, and
+          # keep the results of one phone when only the other job is run again.
           RAIDER_SHARD_INDEX: "1"
           RAIDER_SHARD_TOTAL: "2"
 <%- end -%>
@@ -80,6 +105,7 @@ jobs:
 <%- if android? || cross_platform? -%>
   android-tests:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: ruby/setup-ruby@v1
@@ -93,6 +119,7 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           repo: RaiderHQ/raider_test_app
           workflow: build-android.yml
+          branch: main
           name: raider-test-app-android
           path: apps/
 
@@ -120,6 +147,13 @@ jobs:
         # Video is optional: a failed download is visible here but never fails the build.
         continue-on-error: true
 
+      # Without hardware acceleration the emulator is too slow for the tests
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
       - name: Run Android Emulator and Tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -135,6 +169,8 @@ jobs:
           RAIDER_ENDPOINT: ${{ vars.RAIDER_ENDPOINT }}
           RAIDER_QUARANTINE: "1"
 <%- if cross_platform? -%>
+          RAIDER_PLATFORM: android
+          # See the iOS job
           RAIDER_SHARD_INDEX: "2"
           RAIDER_SHARD_TOTAL: "2"
 <%- end -%>
