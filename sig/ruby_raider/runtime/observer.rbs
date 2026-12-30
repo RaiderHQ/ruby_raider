@@ -27,6 +27,7 @@ module Raider
     def self.emit_action: (untyped element, Symbol action, ?Array[untyped]? args) { (Run?) -> untyped } -> untyped
     def self.started: (untyped element, Symbol action, Array[untyped]? args) -> Hash[Symbol, untyped]
     def self.locator_of: (untyped element) -> Hash[Symbol, untyped]?
+    def self.origin_of: (untyped element) -> [untyped, Array[untyped]]?
     def self.stamp: (untyped element, Array[untyped] args, untyped parent) -> untyped
     def self.stamp_all: (Array[untyped] elements, Array[untyped] args, untyped parent) -> Array[untyped]
     def self.guarded: () { () -> untyped } -> untyped
@@ -35,7 +36,7 @@ module Raider
     def self.clock: () -> Float
 
     # private singleton helpers
-    def self.attach: (untyped element, Hash[Symbol, untyped] stamp) -> untyped
+    def self.attach: (untyped element, Hash[Symbol, untyped] stamp, [untyped, Array[untyped]] origin) -> untyped
     def self.frozen_stamp: (Array[untyped] args, untyped parent) -> Hash[Symbol, untyped]
     def self.summary: (Exception error) -> String
     def self.describe: (Array[untyped] args, untyped parent) -> Hash[Symbol, untyped]

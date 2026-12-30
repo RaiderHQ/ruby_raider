@@ -11,12 +11,13 @@ module Raider
     def self.ensure: (untyped element, Symbol action, force: bool) -> Integer
     def self.check: (untyped element, Symbol action) -> Hash[String, untyped]?
     def self.slotted_content?: (untyped element) -> bool
+    def self.gone: (untyped element, Float waited) -> Selenium::WebDriver::Error::StaleElementReferenceError
     def self.reset_notice: () -> void
 
     # private singleton helpers
     def self.attached: (untyped element, bool web) -> Integer
     def self.poll: (untyped element) { () -> Hash[String, untyped]? } -> Integer
-    def self.native_failure: (untyped element, Symbol action) -> Hash[String, String]?
+    def self.native_failure: (untyped element, Symbol action) -> Hash[String, untyped]?
     def self.polled: (untyped element, Symbol action) -> Hash[String, untyped]?
     def self.native_ready?: (untyped element, String name) -> bool
     def self.clock: () -> Float

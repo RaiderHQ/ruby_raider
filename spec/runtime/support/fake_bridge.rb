@@ -6,9 +6,10 @@ module Raider
   module Spec
     # A stand-in for Selenium's remote bridge: converts locators the way a real
     # bridge does, records what reaches the wire and answers from a script.
-    # :reek:TooManyInstanceVariables { max_instance_variables: 6 } -- a test double: one slot per wire recorder and answer channel
+    # :reek:TooManyInstanceVariables { max_instance_variables: 7 } -- a test double: one slot per wire recorder and answer channel
     class FakeBridge
       attr_reader :calls, :script_results, :script_calls
+      attr_accessor :capabilities
 
       def initialize
         @locator_converter = Selenium::WebDriver::Remote::Bridge.locator_converter
@@ -24,6 +25,15 @@ module Raider
       def answer(command, *values)
         @answers[command].concat(values)
         self
+      end
+
+      # Like Appium with an element that is gone: the first commands raise, the element acts on the later ones.
+      def fail_first(command, *errors)
+        define_singleton_method(command) do |*args|
+          calls << [command, *args]
+          error = errors.shift
+          raise error if error
+        end
       end
 
       %i[element_text element_attribute element_displayed? element_enabled? element_selected?].each do |command|

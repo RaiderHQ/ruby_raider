@@ -5,6 +5,7 @@ require_relative 'config'
 require_relative 'errors'
 require_relative 'wait'
 require_relative 'context'
+require_relative 'observer'
 
 module Raider
   # Waits for an element to be actionable before an action runs. On web contexts
@@ -65,6 +66,15 @@ module Raider
         bridge.execute_script(IN_SHADOW, element) && bridge.execute_script(SCRIPT, element, %w[events]).nil?
       end
 
+      # The error for an element that stayed away; its class is the one the driver raised.
+      def gone(element, waited)
+        found_by = Observer.locator_of(element)
+        name = found_by ? "#{found_by[:strategy]} #{found_by[:selector].inspect}" : '<element>'
+        Selenium::WebDriver::Error::StaleElementReferenceError.new(
+          "waited #{Describe.seconds(waited)}s for `#{name}`, but it is no longer on the screen"
+        )
+      end
+
       def reset_notice
         @announced = false
       end
@@ -91,13 +101,20 @@ module Raider
         end
         retries
       rescue TimeoutError
-        raise not_actionable(element, last, clock - started, retries)
+        waited = clock - started
+        stale = last['stale']
+        raise gone(element, waited), cause: stale if stale
+
+        raise not_actionable(element, last, waited, retries)
       end
 
-      # Plain Appium commands, no script: the first check that fails, else nil.
+      # Plain Appium commands, no script: the first check that fails, else nil. An element can look stale when the
+      # app does not answer for a moment, and nothing has been done to it yet, so that counts as not ready.
       def native_failure(element, action)
         failing = NATIVE_CHECKS.fetch(action).find { |name| !native_ready?(element, name) }
         failing && { 'check' => failing }
+      rescue Selenium::WebDriver::Error::StaleElementReferenceError => e
+        { 'check' => 'visible', 'stale' => e }
       end
 
       # The first poll only stores a rect for stable to compare with, so a short pause
