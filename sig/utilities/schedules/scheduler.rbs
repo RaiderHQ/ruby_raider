@@ -37,6 +37,7 @@ module RubyRaider
       def adapter: () -> untyped
       def checked_name: (untyped name) -> void
       def schedule_dirs: (String name) -> void
+      def write_starter: () -> void
       def ignore_in_git: () -> void
       def row: (Schedule schedule, Time now) -> row
       def unlisted_rows: (Array[String] listed) -> Array[row]

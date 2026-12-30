@@ -142,7 +142,7 @@ RSpec.describe RubyRaider::Schedules::Os::Systemd do # rubocop:disable RSpec/Fil
         argv = systemd_words(value_of(text, 'ExecStart').first, dollars: true)
 
         expect(argv).to eq(item.argv)
-        expect(argv[1]).to eq("/opt/#{hostile}/bundle")
+        expect(argv[2]).to eq("/opt/#{hostile}/bundle")
         expect(item.working_directory).to include('</string>', "'; rm -rf ~; '", '$(id)', '%h', '"', '\\', '&', ' ')
       end
 

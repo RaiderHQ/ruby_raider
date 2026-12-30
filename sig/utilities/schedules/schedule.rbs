@@ -8,6 +8,7 @@ module RubyRaider
 
       attr_reader show_browser: bool
       attr_reader selection: Selection
+      attr_reader starter: bool
 
       def self.kind: () -> Kind
       def self.build: (project: Project, name: String, every: String, ?at: String?, ?on: String?, ?retries: untyped, ?notify: bool, ?show_browser: bool,
@@ -16,7 +17,7 @@ module RubyRaider
 
       def initialize: (name: untyped, every: untyped, at: untyped, on: untyped, retries: untyped, selection: untyped, os_id: untyped, ruby: untyped, bundle: untyped,
                        gem_env: untyped, project_root: untyped, created_at: untyped, ?notify: untyped, ?show_browser: untyped,
-                       ?bundle_env: untyped) -> void
+                       ?bundle_env: untyped, ?starter: untyped) -> void
       def to_h: () -> Hash[String, untyped]
 
       private

@@ -1,0 +1,41 @@
+module RubyRaider
+  module Schedules
+    module Starter
+      PATH: String
+      PARTS: Array[String]
+      CHECK: String
+      REFUSE: String
+
+      def self.text: () -> String
+      def self.installed?: (String root) -> bool
+      def self.install: (Project project) -> void
+    end
+
+    class StartRefusal
+      class Folder
+        attr_reader root: String
+
+        def initialize: (String root) -> void
+        def path: (String relative) -> String
+      end
+
+      EXIT: Integer
+      MISSING: Integer
+
+      @name: String
+      @folder: Folder
+      @missing: bool
+      @out: IO | StringIO
+      @notifier: untyped
+
+      def initialize: (String name, String root, Integer? check_status, ?out: IO | StringIO, ?notifier: untyped) -> void
+      def call: () -> Integer
+
+      private
+
+      def reason: () -> String
+      def saved_entry: () -> Hash[String, untyped]?
+      def record: () -> void
+    end
+  end
+end

@@ -36,7 +36,7 @@ RSpec.describe RubyRaider::Schedules::Schedule do # rubocop:disable RSpec/FilePa
     schedule = build(every: 'week', on: 'tue', retries: 2, notify: true, show_browser: true)
     hash = schedule.to_h
 
-    expect(hash.keys).to eq(%w[name every at on retries notify show_browser selection os_id ruby bundle gem_env created_at])
+    expect(hash.keys).to eq(%w[name every at on retries notify show_browser selection os_id ruby bundle gem_env starter created_at])
     expect(hash.slice('name', 'every', 'at', 'on', 'retries', 'notify', 'show_browser', 'selection', 'created_at'))
       .to eq({ 'name' => 'nightly', 'every' => 'week', 'at' => '08:00', 'on' => 'tue', 'retries' => 2, 'notify' => true,
                'show_browser' => true, 'selection' => { 'kind' => 'all' }, 'created_at' => '2026-11-09T10:00:00Z' })
@@ -46,10 +46,11 @@ RSpec.describe RubyRaider::Schedules::Schedule do # rubocop:disable RSpec/FilePa
     expect(build.os_id).to eq("dev.rubyraider.schedule.#{Digest::SHA256.hexdigest(dir)[0, 10]}.nightly")
   end
 
-  it 'runs raider schedule run NAME and nothing else from the OS entry' do
+  it 'runs raider schedule run NAME, behind the check of the gems, and nothing else from the OS entry' do
     schedule = build(retries: 3, notify: true, show_browser: true, selection: files('spec/a_spec.rb'))
 
-    expect(schedule.argv).to eq([schedule.ruby, schedule.bundle, 'exec', 'raider', 'schedule', 'run', 'nightly', '--project', dir, '--trigger', 'schedule'])
+    expect(schedule.argv).to eq([schedule.ruby, '.raider/schedules/start.rb', schedule.bundle,
+                                 'exec', 'raider', 'schedule', 'run', 'nightly', '--project', dir, '--trigger', 'schedule'])
   end
 
   it 'logs the scheduler output under .raider/schedules and keeps the 4.1 env' do
@@ -108,7 +109,7 @@ RSpec.describe RubyRaider::Schedules::Schedule do # rubocop:disable RSpec/FilePa
       allow(described_class).to receive(:captured_bundle_env).and_return(settings)
       schedule = build
 
-      expect(schedule.to_h.keys.last(3)).to eq(%w[gem_env bundle_env created_at])
+      expect(schedule.to_h.keys.last(4)).to eq(%w[gem_env bundle_env starter created_at])
       expect(described_class.from_h(schedule.to_h, dir, host_os: mac).bundle_env).to eq(settings)
     end
 

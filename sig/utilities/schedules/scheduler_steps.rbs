@@ -2,6 +2,7 @@ module RubyRaider
   module Schedules
     module SchedulerSteps
       RUBY_NOT_FOUND: String
+      STARTER_MISSING: String
 
       private
 

@@ -11,6 +11,7 @@ require_relative 'schedule'
 require_relative 'schedule_store'
 require_relative 'scheduler_steps'
 require_relative 'selection'
+require_relative 'starter'
 
 module RubyRaider
   module Schedules
@@ -61,6 +62,7 @@ module RubyRaider
         current = adapter
         schedule_dirs(name)
         @store.writable!
+        write_starter
         old = @store.find(name)
         current.install(schedule)
         save(schedule)
@@ -113,6 +115,12 @@ module RubyRaider
         raise Error, "Could not make #{KIND.dir}/#{name}: #{e.message}"
       end
 
+      def write_starter
+        Starter.install(@project)
+      rescue SystemCallError => e
+        raise Error, "Could not write #{Starter::PATH}: #{e.message}"
+      end
+
       # The schedule is installed and saved by now, so a .gitignore that can't take the line only warns
       def ignore_in_git
         @store.ignore_in_git
@@ -146,9 +154,10 @@ module RubyRaider
         []
       end
 
-      # The ruby first, then the spec files (no need to ask the OS about a schedule that can't run), then the OS
+      # The ruby and the start script first, then the spec files (no need to ask the OS about a schedule that can't run), then the OS
       def os_state(schedule)
         return RUBY_NOT_FOUND unless ruby_found?(schedule)
+        return STARTER_MISSING if schedule.starter && !Starter.installed?(@project.root)
 
         missing = schedule.selection.missing_file(@project.root)
         return "test file not found: #{missing}" if missing
@@ -171,7 +180,7 @@ module RubyRaider
 
       def last_run(name)
         last = RunLog.new(@project, name, dir: KIND.dir).last_result
-        last && LAST.to_h { |key| [key, last[key]] }
+        last && LAST.to_h { |key| [key, last[key]] }.merge(last.slice('reason'))
       end
     end
   end

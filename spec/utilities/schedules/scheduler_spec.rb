@@ -127,6 +127,14 @@ RSpec.describe RubyRaider::Schedules::Scheduler do # rubocop:disable RSpec/FileP
   end
 
   describe '#add' do
+    it 'writes the script the OS entry starts with before it installs the entry' do
+      there = nil
+      allow(adapter).to receive(:install) { |schedule| there = File.file?(File.join(dir, schedule.argv[1])) }
+      add
+
+      expect(there).to be(true)
+    end
+
     it 'installs the OS entry, then writes the yml, ignores the folder in git and says when it next runs' do
       allow(store).to receive(:save).and_wrap_original do |original, schedule|
         expect(adapter.installed).to include(schedule.os_id)
@@ -361,6 +369,15 @@ RSpec.describe RubyRaider::Schedules::Scheduler do # rubocop:disable RSpec/FileP
       )
     end
 
+    it 'says when the last run could not start because gems were missing' do
+      add
+      log_run('nightly', { 'status' => 'setup_error', 'finished_at' => '2026-11-06T08:01:00Z', 'trigger' => 'schedule', 'counts' => {},
+                           'reason' => 'gems_missing' })
+
+      expect(listed['schedules'].first['last']).to include('status' => 'setup_error', 'reason' => 'gems_missing')
+      expect(listed(json: false)).to include('setup_error (gems missing: run bundle install)  2026-11-06T08:01:00Z')
+    end
+
     it 'lists the others when one entry carries a Bundler setting that is not on the list, and shows that one as unlisted' do
       %w[first bad last].each { |name| add(name) }
       edit_yml { |entries| entries.find { |entry| entry['name'] == 'bad' }['bundle_env'] = { 'BUNDLE_APP_CONFIG' => '/shared/cfg' } }
@@ -386,6 +403,19 @@ RSpec.describe RubyRaider::Schedules::Scheduler do # rubocop:disable RSpec/FileP
       expect(listed['schedules'].to_h { |row| [row['name'], row['os_state']] })
         .to eq('file' => 'test file not found: spec/gone_spec.rb', 'gone' => 'missing from fakeos', 'ok' => 'ok',
                'ruby' => 'Ruby not found: re-schedule', 'unknown' => 'unknown (task list ?unreadable?)')
+    end
+
+    it 'says when the start script is gone or empty, only for a schedule whose OS entry runs it' do
+      %w[older newer].each { |name| add(name) }
+      edit_yml { |entries| entries.find { |entry| entry['name'] == 'older' }.delete('starter') }
+      script = File.join(dir, '.raider/schedules/start.rb')
+      states = [-> { File.write(script, '') }, -> { FileUtils.rm(script) }, -> { add('newer') }].map do |change|
+        change.call
+        listed['schedules'].to_h { |row| [row['name'], row['os_state']] }
+      end
+      missing = { 'older' => 'ok', 'newer' => 'start script missing: re-schedule' }
+
+      expect(states).to eq([missing, missing, { 'older' => 'ok', 'newer' => 'ok' }])
     end
 
     it "adds a row for each of this project's OS entries that schedules.yml lacks, and ignores every other id" do
