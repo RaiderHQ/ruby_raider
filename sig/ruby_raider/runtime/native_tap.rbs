@@ -1,0 +1,12 @@
+module Raider
+  module NativeTap
+    STALE: singleton(Selenium::WebDriver::Error::StaleElementReferenceError)
+
+    def self.missed?: (untyped element) -> bool
+    def self.again: (untyped element, Exception error, Float started) { () -> untyped } -> untyped
+
+    # private singleton helpers
+    def self.back?: (untyped element) -> bool
+    def self.iphone?: (untyped element) -> bool
+  end
+end

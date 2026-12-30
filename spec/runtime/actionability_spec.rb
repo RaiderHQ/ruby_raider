@@ -123,13 +123,32 @@ RSpec.describe 'Raider::Actionability' do
       expect([appium.script_calls, appium.calls]).to eq([[], []])
     end
 
-    it 'raises a stale element at once rather than waiting out the timeout' do
-      Raider.timeout = 5
-      allow(native).to receive(:displayed?).and_raise(Selenium::WebDriver::Error::StaleElementReferenceError)
-      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-      expect { ensure_native(:click) }.to raise_error(Selenium::WebDriver::Error::StaleElementReferenceError)
-      expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be < 1
-      expect(native).to have_received(:displayed?).once
+    describe 'with a stale element' do
+      def stale = Selenium::WebDriver::Error::StaleElementReferenceError
+
+      %i[click send_keys clear].each do |action|
+        it "checks again before #{action} when the app did not answer for a moment" do
+          appium.answer(:element_displayed?, stale, true).answer(:element_enabled?, stale, true)
+          expect(ensure_native(action)).to eq(2)
+        end
+      end
+
+      it 'fails within the timeout, naming the locator, when the element stays away' do
+        Raider.timeout = 0.3
+        appium.enqueue(['e1'])
+        found = Raider::Spec.driver(appium).find_element(id: 'ok')
+        appium.answer(:element_displayed?, stale)
+        expect { Raider::Actionability.ensure(found, :click, force: false) }
+          .to raise_error(stale, /waited 0\.[34]\d?s for `id "ok"`, but it is no longer on the screen/) { |error|
+            expect(error.cause.message).to include('scripted')
+          }
+      end
+
+      it 'fails with NotActionable when the element comes back hidden' do
+        Raider.timeout = 0.3
+        appium.answer(:element_displayed?, stale, false)
+        expect { ensure_native(:click) }.to raise_error(Raider::NotActionable, /to be visible/)
+      end
     end
 
     it 'reports the elapsed wait of the gate, not the configured timeout' do

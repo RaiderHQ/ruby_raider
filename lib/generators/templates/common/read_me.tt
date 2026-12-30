@@ -374,6 +374,9 @@ Apps load at their own speed, so the runtime waits for you. It checks every 0.1 
   `no such element: { id: "x" } (waited 10s)`. `find_elements` returns `[]` at the deadline.
 - On a native app, `click`, `send_keys` and `clear` wait until the element is displayed and enabled. `submit` is not
   checked, and strict is off.
+- An element can look gone for a moment, for example while an alert opens. `click`, `send_keys` and `clear` then keep
+  checking, and fail when it is still gone after `timeout`. Typing and clearing are never repeated. An iPhone tap is, only
+  when Appium reports that it did not happen.
 - `force: true` skips the wait before an action, for example `first_product.click(force: true)`. The element must still
   exist.
 - If the element is not ready in time, the action raises `Raider::NotActionable`, which names the check that failed and how

@@ -85,8 +85,13 @@ module Raider
         element.instance_variable_get(:@raider_locator)
       end
 
+      # What the element was found with: the driver or parent element, and the arguments of the find.
+      def origin_of(element)
+        element.instance_variable_get(:@raider_origin)
+      end
+
       def stamp(element, args, parent)
-        attach(element, frozen_stamp(args, parent))
+        attach(element, frozen_stamp(args, parent), [parent, args])
       end
 
       # One stamp per find, shared by every element it returned.
@@ -94,7 +99,7 @@ module Raider
         return elements if elements.empty?
 
         shared = frozen_stamp(args, parent)
-        elements.each { |element| attach(element, shared) }
+        elements.each { |element| attach(element, shared, [parent, args]) }
       end
 
       # Marks the observer as busy so an action taken inside a hook is not reported again.
@@ -122,10 +127,11 @@ module Raider
 
       private
 
-      def attach(element, stamp)
+      def attach(element, stamp, origin)
         return element if !element.is_a?(Selenium::WebDriver::Element) || element.frozen?
 
         element.instance_variable_set(:@raider_locator, stamp)
+        element.instance_variable_set(:@raider_origin, origin)
         element
       end
 

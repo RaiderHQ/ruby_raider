@@ -3,6 +3,7 @@
 require 'selenium-webdriver'
 require_relative 'observer'
 require_relative 'actionability'
+require_relative 'native_tap'
 
 module Raider
   # Waits for actionability before each Element action. force: true skips the
@@ -10,8 +11,15 @@ module Raider
   module Actionable
     def click(force: false)
       Observer.emit_action(self, :click) do |run|
+        started = Observer.clock
         raider_gate(run, :click, force)
-        super()
+        begin
+          super()
+        rescue Selenium::WebDriver::Error::StaleElementReferenceError => e
+          raise if force || !NativeTap.missed?(self)
+
+          NativeTap.again(self, e, started) { super() }
+        end
       rescue Selenium::WebDriver::Error::ElementClickInterceptedError
         raise if force || !Actionability.slotted_content?(self)
 
