@@ -50,6 +50,9 @@ module SpecHelper
     <%- if mobile? -%>
     config.before(:each) do
       driver.start_driver
+    <%- unless android? -%>
+      remember_tested_app
+    <%- end -%>
     <%- elsif selenium_based? -%>
     config.before(:each) do
       viewport = YAML.load_file('config/config.yml')['viewport']
@@ -106,8 +109,21 @@ module SpecHelper
         begin
           Dir.mktmpdir do |temp_folder|
             screenshot_path = "#{temp_folder}/screenshot.png"
+<%- if mobile? && !android? -%>
+            # Before and after, as it can change in between
+            other_app = other_app_open?
+            <%= partial('screenshot', strip: true) %> unless other_app
+            if other_app || other_app_open?
+              note_path = "#{temp_folder}/note.txt"
+              File.write(note_path, 'No picture was taken, because it would have shown another app on the iPhone.')
+              RaiderReporter.attach('Another app was open', note_path, type: :text)
+            else
+              RaiderReporter.attach('screenshot', screenshot_path, type: :png)
+            end
+<%- else -%>
             <%= partial('screenshot', strip: true) %>
             RaiderReporter.attach('screenshot', screenshot_path, type: :png)
+<%- end -%>
           end
         rescue StandardError => e
           # $stderr.puts, not Kernel#warn: warn is silenced under -W0.
