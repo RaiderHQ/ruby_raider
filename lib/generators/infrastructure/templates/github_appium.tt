@@ -64,6 +64,7 @@ jobs:
           RAIDER_ENDPOINT: ${{ vars.RAIDER_ENDPOINT }}
           RAIDER_QUARANTINE: "1"
 <%- if cross_platform? -%>
+          RAIDER_PLATFORM: ios
           RAIDER_SHARD_INDEX: "1"
           RAIDER_SHARD_TOTAL: "2"
 <%- end -%>
@@ -135,6 +136,7 @@ jobs:
           RAIDER_ENDPOINT: ${{ vars.RAIDER_ENDPOINT }}
           RAIDER_QUARANTINE: "1"
 <%- if cross_platform? -%>
+          RAIDER_PLATFORM: android
           RAIDER_SHARD_INDEX: "2"
           RAIDER_SHARD_TOTAL: "2"
 <%- end -%>

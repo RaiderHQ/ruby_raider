@@ -12,7 +12,6 @@ ios:
     deviceName: iPhone 15
     automationName: XCUITest
     app: RaiderTestApp.app
-    autoDismissAlerts: true
 
 browserstack:
   platformName: Android
@@ -29,7 +28,6 @@ appium:options:
   deviceName: iPhone 15
   automationName: XCUITest
   app: RaiderTestApp.app
-  autoDismissAlerts: true
 
 browserstack:
   platformName: iOS

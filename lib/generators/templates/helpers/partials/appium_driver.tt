@@ -3,12 +3,13 @@
   end
 <%- if cross_platform? -%>
 
+  # RAIDER_PLATFORM (ios or android) overrides config.yml for one run.
   def platform
-    @platform ||= YAML.load_file('config/config.yml')['platform'].to_s
+    @platform ||= env_value('RAIDER_PLATFORM')&.downcase || YAML.load_file('config/config.yml')['platform'].to_s
   end
 
   def platform_caps
-    @platform_caps ||= YAML.load_file('config/capabilities.yml')[platform]
+    @platform_caps ||= YAML.load_file('config/capabilities.yml').fetch(platform)
   end
 
   def parsed_caps
@@ -16,8 +17,9 @@
     platform_caps
   end
 
+  # APP_PATH overrides the app in capabilities.yml for one run.
   def parse_app_path(path)
-    File.expand_path(path, Dir.pwd)
+    File.expand_path(env_value('APP_PATH') || path, Dir.pwd)
   end
 <%- else -%>
 
@@ -27,10 +29,16 @@
     caps
   end
 
+  # APP_PATH overrides the app in capabilities.yml for one run.
   def app_path(path)
-    File.expand_path(path, Dir.pwd)
+    File.expand_path(env_value('APP_PATH') || path, Dir.pwd)
   end
 <%- end -%>
+
+  # Nil for a variable that is empty, as CI passes one that has no value.
+  def env_value(name)
+    ENV[name] unless ENV[name].to_s.empty?
+  end
 
   <%= partial('browserstack_config', strip: true) %>
 

@@ -163,10 +163,22 @@ iOS, `UiAutomator2` on Android) and `app`, the path to the app file.
 <%- end -%>
 The `browserstack` part is used instead when you run with `TEST_ENV=browserstack`.
 
+`APP_PATH` overrides `app` for one run, for example `APP_PATH=build/MyApp.<%= android? ? 'apk' : 'app' %> bundle exec rspec`.
+<%- unless azure? -%>
+The GitHub workflow sets it to the app it downloads.
+<%- end -%>
+<%- unless android? -%>
+
+An iOS alert stays on the screen until the test answers it, whether it comes from your app or from the system, such as a
+question for permission: use `driver.switch_to.alert.accept` or `.dismiss`. To close every alert automatically, add
+`autoAcceptAlerts: true` or `autoDismissAlerts: true` under `appium:options`. The tests then don't see your app's own alerts.
+<%- end -%>
+
 <%- if cross_platform? -%>
 `config/config.yml`:
 
-- `platform`: which part of `capabilities.yml` to use, `ios` or `android`.
+- `platform`: which part of `capabilities.yml` to use, `ios` or `android`. `RAIDER_PLATFORM` overrides it for one run,
+  for example `RAIDER_PLATFORM=android bundle exec rspec`.
 - `timeout`: how many seconds finds, actions and assertions wait before the test fails (10). To wait longer,
   change it, for example to `timeout: 15`.
 - `strict` (`true`) and `actionability` (`true`): see [Waiting](#waiting). `raider u strict off` and

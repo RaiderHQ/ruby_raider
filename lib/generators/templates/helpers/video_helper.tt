@@ -67,7 +67,8 @@ module VideoHelper
 
     def platform
 <%- if cross_platform? -%>
-      YAML.load_file('config/config.yml')['platform'].to_s.delete_prefix(':')
+      chosen = ENV['RAIDER_PLATFORM'].to_s.downcase
+      chosen.empty? ? YAML.load_file('config/config.yml')['platform'].to_s.delete_prefix(':') : chosen
     rescue StandardError
       ''
 <%- else -%>
