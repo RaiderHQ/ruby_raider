@@ -8,14 +8,14 @@ module RubyRaider
       NOFOLLOW: Integer
       NONBLOCK: Integer
 
-      @project: Project
+      @project: Project | StartRefusal::Folder
       @parts: Array[String]
       @file: String
       @lock: String
 
-      def self.private_dir: (Project project, *String parts) -> String
+      def self.private_dir: (Project | StartRefusal::Folder project, *String parts) -> String
 
-      def initialize: (Project project, String name, ?dir: String) -> void
+      def initialize: (Project | StartRefusal::Folder project, String name, ?dir: String) -> void
       def lines: () -> Array[Hash[String, untyped]]
       def last: () -> Hash[String, untyped]?
       def last_result: () -> Hash[String, untyped]?

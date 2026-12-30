@@ -127,6 +127,14 @@ RSpec.describe RubyRaider::Schedules::Scheduler do # rubocop:disable RSpec/FileP
   end
 
   describe '#add' do
+    it 'writes the script the OS entry starts with before it installs the entry' do
+      there = nil
+      allow(adapter).to receive(:install) { |schedule| there = File.file?(File.join(dir, schedule.argv[1])) }
+      add
+
+      expect(there).to be(true)
+    end
+
     it 'installs the OS entry, then writes the yml, ignores the folder in git and says when it next runs' do
       allow(store).to receive(:save).and_wrap_original do |original, schedule|
         expect(adapter.installed).to include(schedule.os_id)
@@ -359,6 +367,15 @@ RSpec.describe RubyRaider::Schedules::Scheduler do # rubocop:disable RSpec/FileP
             'os_state' => 'ok', 'last' => nil }
         ]
       )
+    end
+
+    it 'says when the last run could not start because gems were missing' do
+      add
+      log_run('nightly', { 'status' => 'setup_error', 'finished_at' => '2026-11-06T08:01:00Z', 'trigger' => 'schedule', 'counts' => {},
+                           'reason' => 'gems_missing' })
+
+      expect(listed['schedules'].first['last']).to include('status' => 'setup_error', 'reason' => 'gems_missing')
+      expect(listed(json: false)).to include('setup_error (gems missing: run bundle install)  2026-11-06T08:01:00Z')
     end
 
     it 'lists the others when one entry carries a Bundler setting that is not on the list, and shows that one as unlisted' do

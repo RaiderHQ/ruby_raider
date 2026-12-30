@@ -61,7 +61,8 @@ module RubyRaider
       end
 
       def line(name, rule, next_run, last, state)
-        result = last ? "#{last['status']}  #{last['finished_at']}" : 'never run'
+        why = ' (gems missing: run bundle install)' if last && last['reason'] == 'gems_missing'
+        result = last ? "#{last['status']}#{why}  #{last['finished_at']}" : 'never run'
         "#{name.ljust(30)}  #{rule}  #{next_run}  #{result}  #{state}"
       end
     end

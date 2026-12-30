@@ -46,10 +46,11 @@ RSpec.describe RubyRaider::Schedules::Schedule do # rubocop:disable RSpec/FilePa
     expect(build.os_id).to eq("dev.rubyraider.schedule.#{Digest::SHA256.hexdigest(dir)[0, 10]}.nightly")
   end
 
-  it 'runs raider schedule run NAME and nothing else from the OS entry' do
+  it 'runs raider schedule run NAME, behind the check of the gems, and nothing else from the OS entry' do
     schedule = build(retries: 3, notify: true, show_browser: true, selection: files('spec/a_spec.rb'))
 
-    expect(schedule.argv).to eq([schedule.ruby, schedule.bundle, 'exec', 'raider', 'schedule', 'run', 'nightly', '--project', dir, '--trigger', 'schedule'])
+    expect(schedule.argv).to eq([schedule.ruby, '.raider/schedules/start.rb', schedule.bundle,
+                                 'exec', 'raider', 'schedule', 'run', 'nightly', '--project', dir, '--trigger', 'schedule'])
   end
 
   it 'logs the scheduler output under .raider/schedules and keeps the 4.1 env' do

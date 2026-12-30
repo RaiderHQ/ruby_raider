@@ -4,6 +4,7 @@ require 'rbconfig'
 require_relative 'rule'
 require_relative 'selection'
 require_relative 'project'
+require_relative 'starter'
 
 module RubyRaider
   module Schedules
@@ -75,6 +76,10 @@ module RubyRaider
         hash['bundle_env'] = bundle_env.dup unless bundle_env.empty?
         hash.merge('created_at' => created_at)
       end
+
+      # Behind the script that checks the project's gems first (Starter). Its path is relative: every OS entry
+      # starts in the project folder, and Task Scheduler would expand a lone % of that folder if it came twice.
+      def argv = super.insert(1, Starter::PATH)
 
       private
 
