@@ -15,6 +15,9 @@ module RubyRaider
     GUARDED = %w[schedule sc].freeze
     # What a Ruby Raider 4.1 OS entry runs (`raider flow run ...`): a hidden stub, not a Thor command
     LEGACY = %w[flow f].freeze
+    # Thor takes a help option after `new` for the project's name, and the menu starts
+    NEW = %w[new n].freeze
+    HELP = %w[-h --help].freeze
 
     # The 4.1 stub goes first, whatever its argv holds. Thor runs a regex on every argument before any
     # command, so invalid UTF-8 would crash it with a backtrace; a schedule command says which argument
@@ -26,6 +29,8 @@ module RubyRaider
         warn("Invalid argument #{bad.inspect}: use valid UTF-8")
         exit(2)
       end
+      return super(%w[help new], config) if NEW.include?(given_args.first) && given_args.intersect?(HELP)
+
       super
     end
 
