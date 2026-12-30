@@ -49,8 +49,10 @@ module Raider
         capabilities = element.instance_variable_get(:@bridge)&.capabilities
         return false unless capabilities
 
+        # A new session stores platformName as :platform_name; an attached one keeps the name.
+        platform = capabilities[:platform_name] || capabilities['platformName']
         automation = capabilities['automationName'] || capabilities['appium:automationName']
-        [capabilities['platformName'], automation].map { |name| name.to_s.downcase } == %w[ios xcuitest]
+        [platform, automation].map { |name| name.to_s.downcase } == %w[ios xcuitest]
       end
     end
   end

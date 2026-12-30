@@ -11,7 +11,7 @@ RSpec.describe 'Raider::NativeTap' do
     name = context
     Class.new(Raider::Spec::FakeBridge) { define_method(:current_context) { name } }.new
   end
-  let(:capabilities) { { 'platformName' => 'iOS', 'automationName' => 'XCUITest' } }
+  let(:capabilities) { session('platformName' => 'iOS', 'automationName' => 'XCUITest') }
   let(:element) do
     bridge.enqueue(['ok'])
     driver.find_element(id: 'OK')
@@ -29,6 +29,8 @@ RSpec.describe 'Raider::NativeTap' do
 
   after { Raider.reset }
 
+  # The capabilities of a new session, built from the driver's answer as Selenium and Appium's client do.
+  def session(answer) = answer && Selenium::WebDriver::Remote::Capabilities.json_create(answer)
   def stale_class = Selenium::WebDriver::Error::StaleElementReferenceError
   def stale = stale_class.new('kAXErrorServerNotFound')
   def driver = @driver ||= Raider::Spec.driver(bridge)
@@ -40,6 +42,24 @@ RSpec.describe 'Raider::NativeTap' do
     element.click
     expect(bridge.calls.last(3).map(&:first)).to eq(%i[click_element find_elements_by click_element])
     expect(bridge.calls.last).to eq([:click_element, 'ok'])
+  end
+
+  {
+    'a prefixed automation name' => lambda {
+      Selenium::WebDriver::Remote::Capabilities.json_create('platformName' => 'iOS', 'appium:automationName' => 'XCUITest')
+    },
+    # Appium's attach_to keeps the names as they are
+    'an attached session' => lambda {
+      Selenium::WebDriver::Remote::Capabilities.new.tap { |own| own.merge!('platformName' => 'iOS', 'automationName' => 'XCUITest') }
+    }
+  }.each do |name, build|
+    it "taps again with #{name}" do
+      bridge.capabilities = build.call
+      bridge.fail_first(:click_element, stale)
+      bridge.enqueue(['ok'])
+      element.click
+      expect(commands(:click_element)).to eq(2)
+    end
   end
 
   it 'keeps looking until the app answers again' do
@@ -107,7 +127,7 @@ RSpec.describe 'Raider::NativeTap' do
     nil
   ].each do |other|
     context "with the capabilities #{other.inspect}" do
-      let(:capabilities) { other }
+      let(:capabilities) { session(other) }
 
       it 'does not repeat the tap, which may have happened' do
         bridge.fail_first(:click_element, stale)
