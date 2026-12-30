@@ -3,6 +3,7 @@
 require 'json'
 require 'open3'
 require 'rbconfig'
+require 'selenium-webdriver'
 require 'tmpdir'
 require 'yaml'
 require_relative 'content_helper'
@@ -100,6 +101,42 @@ describe 'Generated phone project' do
 
       expect([device(name), device(name, 'RAIDER_UDID' => '')]).to all(eq(%w[deviceName platformVersion].zip(expected).to_h))
       expect(device(name, 'RAIDER_UDID' => 'ABC-1')).to eq('udid' => 'ABC-1')
+    end
+  end
+
+  # The generated check, with a stand-in for the phone: `apps` are in front one after the other
+  describe 'the app in a failure picture' do
+    def other_app_later?(automation, udid:, apps:, platform: 'iOS')
+      helper = load_helper("#{FrameworkIndex::RSPEC}_#{automation}", 'driver_helper.rb', :DriverHelper)
+      phone = Object.new
+      phone.define_singleton_method(:driver) { self }
+      # As the session's answer is read, which keeps some names and changes others
+      answer = Selenium::WebDriver::Remote::Capabilities.json_create('platformName' => platform, 'udid' => udid)
+      phone.define_singleton_method(:capabilities) { answer }
+      phone.define_singleton_method(:execute_script) { |*| { 'bundleId' => apps.shift || raise('no answer') } }
+      test = Object.new.extend(helper)
+      test.define_singleton_method(:driver) { phone }
+      test.send(:remember_tested_app)
+      test.send(:other_app_open?)
+    end
+
+    %w[ios cross_platform].each do |automation|
+      it "is only the tested one on a real iPhone in #{automation}" do
+        real = '00008140-000A1B2C3D4E5F60'
+
+        expect(other_app_later?(automation, udid: real, apps: %w[shop shop])).to be(false)
+        expect(other_app_later?(automation, udid: real, apps: %w[shop mail])).to be(true)
+        expect(other_app_later?(automation, udid: real, apps: [])).to be(true)
+        # It closed right after it was opened
+        expect(other_app_later?(automation, udid: real, apps: %w[com.apple.springboard com.apple.springboard])).to be(true)
+      end
+
+      it "is whatever is open on a simulator in #{automation}" do
+        simulator = '8A6B8E4C-3D0F-4E57-9B0B-0C1F6B7E2A11'
+
+        expect(other_app_later?(automation, udid: simulator, apps: [])).to be(false)
+        expect(other_app_later?(automation, udid: 'R58M123', apps: [], platform: 'Android')).to be(false)
+      end
     end
   end
 

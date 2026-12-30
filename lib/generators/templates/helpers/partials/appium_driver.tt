@@ -49,6 +49,38 @@
     options['udid'] = udid
   end
 
+<%- unless android? -%>
+  # A picture of a failure shows whatever is open. On somebody's own iPhone that can be another app,
+  # so it is only taken while the tested app is in front.
+  def remember_tested_app
+    return unless real_iphone?
+
+    app = app_in_front
+    # The home screen, when the app closed right after it was opened
+    @tested_app = app unless app == 'com.apple.springboard'
+  rescue StandardError
+    # Without a name to compare with, no picture is taken
+    @tested_app = nil
+  end
+
+  # Also true when it can't be told.
+  def other_app_open?
+    real_iphone? && (@tested_app.nil? || app_in_front != @tested_app)
+  rescue StandardError
+    true
+  end
+
+  # A simulator's id has five parts.
+  def real_iphone?
+    session = driver.driver.capabilities
+    session.platform_name.to_s.casecmp?('ios') && session['udid'].to_s.count('-') < 4
+  end
+
+  def app_in_front
+    driver.driver.execute_script('mobile: activeAppInfo', {})['bundleId']
+  end
+
+<%- end -%>
   # Nil for a variable that is empty, as CI passes one that has no value.
   def env_value(name)
     ENV[name] unless ENV[name].to_s.empty?

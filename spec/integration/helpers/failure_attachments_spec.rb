@@ -56,6 +56,10 @@ module FailureAttachmentsSpec
 
       module DriverHelper
         def driver = @driver ||= FakeDriver.new
+        def remember_tested_app; end
+
+        # From the given question on
+        def other_app_open? = (@asked = @asked.to_i + 1) >= ENV.fetch('OTHER_APP', 9).to_i
       end
     RUBY
     'helpers/video_helper.rb' => <<~RUBY,
@@ -130,6 +134,15 @@ describe 'What a failing test attaches in a generated project' do
           expect(result[:output]).to include('original failure', "[screenshot] not saved: #{reason}")
         end
       end
+    end
+  end
+
+  %w[ios cross_platform].product(%w[1 2]).each do |automation, question|
+    it "keeps no picture of another app in #{automation}, and says so, when it is there at look #{question}" do
+      result = run_failing_test(automation, 'opens', 'OTHER_APP' => question)
+
+      expect(result[:attached]).to eq(['Another app was open', 'video']), result[:output]
+      expect(result[:output]).to include('original failure')
     end
   end
 end
