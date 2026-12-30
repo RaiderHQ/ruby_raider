@@ -38,6 +38,9 @@ module RubyRaider
             ENV['BUNDLE_GEMFILE'] = File.expand_path(gemfile)
             Bundler.reset_settings_and_root!
           end
+          # Specs of a frozen project are looked up online when its lock is behind the Gemfile, so that ends here.
+          # Only when frozen: Bundler 2.4 refuses other projects that are fine
+          Bundler.definition.ensure_equivalent_gemfile_and_lockfile if Bundler.frozen_bundle?
           begin
             Bundler.definition.validate_runtime!
             Bundler.definition.specs

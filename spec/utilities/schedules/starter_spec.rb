@@ -34,6 +34,7 @@ RSpec.describe RubyRaider::Schedules::Starter do
         GitError = Class.new(StandardError)
         SolveFailure = Class.new(StandardError)
         def self.settings = {}
+        def self.frozen_bundle? = false
         def self.definition = self
         def self.validate_runtime! = answer == 'wrong ruby' && raise('wrong ruby')
         def self.specs = { 'gem' => GemNotFound, 'git' => GitError, 'broken' => RuntimeError }.each { |key, error| raise error, 'bundler says' if key == answer }
@@ -210,17 +211,43 @@ RSpec.describe RubyRaider::Schedules::Starter do
       expect(asked.any? || Dir.exist?(File.join(dir, 'gems/gems/ruby_raider-9.9'))).to be(true)
     end
 
-    it 'clones nothing and keeps the lock when the Gemfile has a git gem that the lock lacks' do
-      install('ruby_raider')
+    # A git gem in the Gemfile that the lock lacks
+    def add_git_gem
       repo = File.join(dir, 'repo')
       FileUtils.mkdir_p(repo)
       File.write(File.join(repo, 'extra.gemspec'), "Gem::Specification.new('extra', '9.9') { |gem| gem.summary = gem.author = 'stand-in' }\n")
       git = ['git', '-C', repo, '-c', 'user.name=x', '-c', 'user.email=x@example.com', '-c', 'commit.gpgsign=false']
       [%w[init -q], %w[add .], %w[commit -qm x]].each { |args| system(*git, *args, exception: true) }
       File.write(File.join(dir, 'Gemfile'), "gem 'extra', git: 'file://#{repo}'\n", mode: 'a')
+    end
+
+    def freeze_bundle = File.write(File.join(dir, '.bundle/config'), "BUNDLE_FROZEN: \"true\"\n", mode: 'a')
+
+    it 'clones nothing and keeps the lock when the Gemfile has a git gem that the lock lacks' do
+      install('ruby_raider')
+      add_git_gem
       before = files
 
       expect([entry.last, runs.last&.fetch('reason'), files == before, asked]).to eq([2, 'gems_missing', true, []])
+    end
+
+    # Bundler looks online for what a frozen project's lock lacks
+    it 'clones nothing in a frozen project either, whose lock has to be updated first' do
+      install('ruby_raider')
+      add_git_gem
+      freeze_bundle
+      before = files
+
+      expect([entry, files == before, asked]).to match([[/frozen.*could not be checked/m, 2], true, []])
+      expect(runs.last).to include('status' => 'setup_error')
+      expect(runs.last).not_to have_key('reason')
+    end
+
+    it 'starts the run of a frozen project whose lock is up to date' do
+      install('ruby_raider')
+      freeze_bundle
+
+      expect(entry).to match([/raider ran\n\z/, 0])
     end
 
     it 'starts the run when the Gemfile is ahead of the lock and its gems are installed' do
