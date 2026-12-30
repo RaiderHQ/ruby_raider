@@ -10,6 +10,7 @@ jobs:
 <%- if ios? || cross_platform? -%>
   ios-tests:
     runs-on: macos-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: ruby/setup-ruby@v1
@@ -23,6 +24,7 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           repo: RaiderHQ/raider_test_app
           workflow: build-ios.yml
+          branch: main
           name: raider-test-app-ios
           path: apps/
 
@@ -34,6 +36,7 @@ jobs:
       # An iPhone 17 with the newest iOS on this runner, or else another iPhone. RAIDER_UDID gives it to the tests.
       - name: Start iOS Simulator
         id: simulator
+        timeout-minutes: 10
         run: |
           udid=$(xcrun simctl list devices available --json | ruby -rjson -e '
             runtimes = JSON.parse($stdin.read)["devices"].map do |runtime, devices|
@@ -102,6 +105,7 @@ jobs:
 <%- if android? || cross_platform? -%>
   android-tests:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: ruby/setup-ruby@v1
@@ -115,6 +119,7 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           repo: RaiderHQ/raider_test_app
           workflow: build-android.yml
+          branch: main
           name: raider-test-app-android
           path: apps/
 

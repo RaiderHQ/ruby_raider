@@ -161,6 +161,18 @@ describe 'Generated phone project' do
     end
   end
 
+  %w[ios android cross_platform].each do |automation|
+    it "takes the app from the main branch and ends a job that hangs in #{automation}" do
+      test_jobs(automation).each_value do |job|
+        download = job['steps'].find { |step| step['uses'].to_s.start_with?('dawidd6/action-download-artifact') }
+        simulator = job['steps'].find { |step| step['id'] == 'simulator' }
+
+        expect([job['timeout-minutes'], download['with']['branch']]).to eq([60, 'main'])
+        expect(simulator['timeout-minutes']).to eq(10) if simulator
+      end
+    end
+  end
+
   it 'turns on hardware acceleration before the Android emulator starts' do
     %w[android cross_platform].each do |automation|
       steps = test_jobs(automation)['android-tests']['steps']
