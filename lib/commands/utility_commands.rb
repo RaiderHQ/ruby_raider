@@ -84,10 +84,17 @@ class UtilityCommands < Thor
     end
   end
 
-  desc 'timeout [SECONDS]', 'Sets the default test timeout in seconds'
+  desc 'timeout [SECONDS]', 'Seconds tests wait, 0 = none'
+  long_desc <<~HELP
+    Sets how long tests wait, in seconds, and saves it in config/config.yml.
+
+    Use a number, 0 or more, for example 10 or 2.5. 0 means no waiting: tests look once.
+  HELP
 
   def timeout(seconds)
     Utilities.timeout = seconds
+  rescue ArgumentError => e
+    raise Thor::Error, e.message
   end
 
   desc 'viewport [DIMENSIONS]', 'Sets the default viewport size (e.g. 1920x1080, 375x812)'

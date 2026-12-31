@@ -56,7 +56,7 @@ RSpec.describe UtilityCommands do
       end
     end
 
-    ['-5', '-0.5', '10s', 'abc', '', ' ', '2,5', '1e3', '0x10', 'Infinity', 'NaN', "5\n", '9' * 400 + '.0'].each do |typed|
+    ['-5', '-0.5', '10s', 'abc', '', ' ', '2,5', '1e3', '0x10', 'Infinity', 'NaN', "5\n", "#{'9' * 400}.0"].each do |typed|
       it "rejects #{typed[0, 20].inspect}, says what to type and keeps the saved timeout" do
         message = "Invalid timeout #{typed.inspect}. Use a number of seconds, 0 or more, for example 10 or 2.5\n"
         expect { described_class.start(['timeout', typed]) }

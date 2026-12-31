@@ -48,7 +48,7 @@ describe 'raider utility timeout in generated projects' do
 
       it 'keeps 20 seconds' do
         set_timeout('20')
-        expect(YAML.load_file('config/config.yml')['timeout']).to eql(20)
+        expect(YAML.load_file('config/config.yml')['timeout']).to be(20)
       end
 
       it 'looks once without waiting after 0' do
