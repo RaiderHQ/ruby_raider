@@ -310,7 +310,7 @@ describe 'Generated Readme: How the framework works' do
         it 'covers the folders, per-OS locators, Appium setup and the gesture helper' do
           section = section_of(readme)
           expect(section).to include('capabilities.yml', 'raider u start_appium', '[Reporting](#reporting)',
-                                     'timeout: 15', 'http://127.0.0.1:4723', '`gesture_helper.rb`',
+                                     'timeout: 15', 'http://127.0.0.1:4723', '--port 4725', 'appium_port', '`gesture_helper.rb`',
                                      '`swipe`', '`scroll_to`', 'requires the Raider runtime')
           expect(section).not_to include('select_by', 'hover', 'drag_and_drop', 'Reusing the login', '/wd/hub',
                                          'by_role', 'wait_helper', 'raider_element')
