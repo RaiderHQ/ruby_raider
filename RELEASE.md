@@ -2,6 +2,21 @@
 
 ## Release Notes
 
+### 4.4.0
+
+- Phone tests scroll and swipe reliably. `swipe`, `scroll` and `scroll_to` stay away from the system gestures at the edges of the screen, keep above an open keyboard and no longer skip rows. `scroll_to` scrolls until the element is visible; before, an iOS element that was still off the screen counted as found.
+- `have_value` and `have_text` read native fields as a person sees them: a field that shows only its placeholder is empty. On Android, `have_text` reads the content description of an element without text, such as an icon button.
+- On native apps, `click`, `send_keys` and `clear` keep checking until `timeout` when an element looks gone for a moment. A tap is repeated only on an iPhone, and only when Appium reports that it did not happen. Typing and clearing are never repeated.
+- On a real iPhone, a failed test takes no picture when another app is open. iPhone failure videos are H.264, so browsers play them.
+- `APP_PATH`, `RAIDER_UDID` and `RAIDER_PLATFORM` choose the app, the device and the platform for one run. The generated GitHub workflow for phone projects uses them, starts a simulator that GitHub's Mac runners have, and stops after 60 minutes.
+- Behavior change: new iPhone projects no longer close alerts by themselves, so a test can check them. To get the old behavior, add `autoDismissAlerts: true` under `appium:options` in `config/capabilities.yml`.
+- The example tests of new Android projects find the example app's products.
+- Scheduled runs never install gems. When gems are missing, the run is recorded as not started, and `raider schedule list` and the notification say to run `bundle install`. Run `raider schedule add` again for schedules you made before 4.4.
+- New Azure Pipelines projects show their results in the Tests tab of a build.
+- A failure keeps its screenshot and video whatever the test is called. Before, a slash or a very long name lost them.
+- `raider new --help` shows the help instead of starting the menu.
+- Existing projects get the changes to `click`, `send_keys`, `clear`, `have_value` and `have_text` with `bundle update ruby_raider`. The gestures, pictures, videos, workflows and `APP_PATH` are files in the project: copy them from a project made with `raider new` 4.4.
+
 ### 4.3.0
 
 - `by_role` takes filters, so a test can point at one row or list item without css: `has_text:` (the text a person sees, any case), `has:` (contains `by_role(...)` or `{ css: '...' }`, can nest) and `nth:` (`0` first, `-1` last, applied after every other filter). For example `by_role('row', has_text: 'Ada')` or `by_role('listitem', has: by_role('button', name: 'Remove'))`. A list of roles matches any of them: `by_role(%w[button link], name: 'Checkout')`.
