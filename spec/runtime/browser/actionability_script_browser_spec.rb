@@ -87,6 +87,7 @@ RSpec.describe 'Raider actionability script in a real browser', :browser do
   end
 
   it 'reports a moving button as not stable on consecutive polls' do
+    Raider::Spec::Browser.wait_until_moving('moving')
     expect(run('moving', click)).to eq('check' => 'stable', 'first' => true)
     sleep 0.1
     expect(run('moving', click)).to eq('check' => 'stable')
@@ -95,6 +96,7 @@ RSpec.describe 'Raider actionability script in a real browser', :browser do
   end
 
   it 'reports an element moving vertically in a scrollable page as not stable' do
+    Raider::Spec::Browser.wait_until_moving('bouncer')
     expect(run('bouncer', click)).to eq('check' => 'stable', 'first' => true)
     sleep 0.1
     expect(run('bouncer', click)).to eq('check' => 'stable')

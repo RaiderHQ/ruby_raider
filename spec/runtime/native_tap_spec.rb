@@ -102,6 +102,7 @@ RSpec.describe 'Raider::NativeTap' do
   it 'does not repeat typing or clearing, which can go stale after the first key' do
     bridge.fail_first(:send_keys_to_element, stale)
     bridge.fail_first(:clear_element, stale)
+    2.times { bridge.enqueue(['ok']) }
     expect { element.send_keys('a') }.to raise_error(stale_class)
     expect { element.clear }.to raise_error(stale_class)
     expect([commands(:send_keys_to_element), commands(:clear_element)]).to eq([1, 1])
@@ -109,6 +110,7 @@ RSpec.describe 'Raider::NativeTap' do
 
   it 'does not repeat a forced tap, or any with actionability off' do
     bridge.fail_first(:click_element, stale, stale)
+    2.times { bridge.enqueue(['ok']) }
     expect { element.click(force: true) }.to raise_error(stale_class)
     Raider.actionability = false
     expect { element.click }.to raise_error(stale_class)
@@ -131,6 +133,7 @@ RSpec.describe 'Raider::NativeTap' do
 
       it 'does not repeat the tap, which may have happened' do
         bridge.fail_first(:click_element, stale)
+        bridge.enqueue(['ok'])
         expect { element.click }.to raise_error(stale_class)
         expect(commands(:click_element)).to eq(1)
       end
@@ -142,6 +145,7 @@ RSpec.describe 'Raider::NativeTap' do
 
     it 'does not repeat the click' do
       bridge.fail_first(:click_element, stale)
+      bridge.enqueue(['ok'])
       expect { element.click }.to raise_error(stale_class)
       expect(commands(:click_element)).to eq(1)
     end

@@ -67,6 +67,7 @@ RSpec.describe 'Raider::Actionable in a real browser', :browser do
   end
 
   it 'refuses a moving button' do
+    Raider::Spec::Browser.wait_until_moving('moving')
     expect { element('moving').click }.to raise_error(Raider::NotActionable, /to be stable/)
   end
 
