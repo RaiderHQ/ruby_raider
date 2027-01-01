@@ -85,8 +85,8 @@ describe 'Gemfile content' do
           expect(gemfile).to include("gem 'ruby_raider', '~> #{major_minor}'")
         end
 
-        it 'pins ruby_raider to the 4.3 release line' do
-          expect(gemfile).to include("gem 'ruby_raider', '~> 4.3'")
+        it 'pins ruby_raider to the 4.4 release line' do
+          expect(gemfile).to include("gem 'ruby_raider', '~> 4.4'")
         end
       end
     end
