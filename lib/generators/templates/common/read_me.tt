@@ -564,6 +564,9 @@ To log in once and reuse the session across tests, see [Reusing the login](#reus
 3. Start a<%= android? ? 'n Android emulator' : (ios? ? 'n iOS simulator' : ' simulator or an emulator') %> that matches `deviceName` and `platformVersion`.
 4. Start the Appium server with `raider u start_appium` (plain `appium`), and keep it running while the tests run.
    The tests connect to it at `http://127.0.0.1:4723`, Appium's default address.
+   To use another port, for example when 4723 is taken, run `raider u start_appium --port 4725`. The port is saved as
+   `appium_port` in `config/config.yml`, so the next `raider u start_appium` and the tests use it without any change to
+   the code. Without `--port` the saved port is used, or 4723 if none was saved. Tests on BrowserStack are not affected.
 <%- end -%>
 
 <%- if network_helper? -%>

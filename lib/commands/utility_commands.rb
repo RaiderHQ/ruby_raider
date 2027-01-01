@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require 'socket'
 require 'thor'
 require_relative '../utilities/utilities'
 
@@ -102,9 +103,26 @@ class UtilityCommands < Thor
     Utilities.platform = platform
   end
 
-  desc 'start_appium', 'It starts the appium server'
+  desc 'start_appium [--port PORT]', 'It starts the appium server on the saved port (4723 if none was saved)'
+  long_desc <<~TEXT
+    Starts the Appium server on this computer.
+
+    --port PORT chooses the port (a whole number from 1 to 65535) and saves it as appium_port in
+    config/config.yml, so the tests of the project connect to it without a change to the code.
+    Without --port the saved port is used, or 4723 (Appium's default) if none was saved.
+    Example: raider utility start_appium --port 4725
+  TEXT
+  option :port, type: :string, required: false, desc: 'The port for Appium, 1 to 65535', aliases: '-p'
+
   def start_appium
-    system 'appium'
+    port = options[:port] ? valid_port(options[:port]) : Utilities.appium_port
+    ensure_port_free(port)
+    Utilities.appium_port = port if options[:port] && File.exist?('config/config.yml')
+    if port == Utilities::DEFAULT_APPIUM_PORT
+      system 'appium'
+    else
+      system 'appium', '--port', port.to_s
+    end
   end
 
   desc 'desktop', 'Downloads the Raider Desktop GUI application'
@@ -176,6 +194,25 @@ class UtilityCommands < Thor
   end
 
   private
+
+  def valid_port(value)
+    port = value.to_s.strip
+    return port.to_i if port.match?(/\A\d{1,5}\z/) && port.to_i.between?(1, 65_535)
+
+    say_error "'#{value}' is not a valid port. Use a whole number from 1 to 65535, " \
+              'for example: raider utility start_appium --port 4725', :red
+    exit 1
+  end
+
+  def ensure_port_free(port)
+    Socket.tcp('127.0.0.1', port, connect_timeout: 1) { true }
+  rescue SystemCallError, IOError
+    nil
+  else
+    say_error "Port #{port} is already in use. Choose another one with: raider utility start_appium --port <port> " \
+              '(a whole number from 1 to 65535)', :red
+    exit 1
+  end
 
   def on?(toggle)
     %w[on true 1 yes].include?(toggle.downcase)

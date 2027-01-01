@@ -188,7 +188,7 @@ describe 'Config timeout wiring' do
 
   FRAMEWORKS.product(%w[android ios cross_platform]).each do |framework, automation|
     it "saves the Appium port in the #{framework} #{automation} config" do
-      config = YAML.safe_load(read_generated("#{framework}_#{automation}", 'config/config.yml'))
+      config = YAML.safe_load(read_generated("#{framework}_#{automation}", 'config/config.yml'), permitted_classes: [Symbol])
       expect(config['appium_port']).to eq 4723
     end
 

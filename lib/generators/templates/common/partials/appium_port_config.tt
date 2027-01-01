@@ -1,0 +1,1 @@
+appium_port: 4723 # the port `raider u start_appium` starts Appium on and the tests connect to; `--port` changes it

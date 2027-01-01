@@ -1,5 +1,6 @@
 # Type definitions for Utilities
 module Utilities
+  DEFAULT_APPIUM_PORT: Integer
   @path: String
 
   def self?.browser=: (String browser) -> void
@@ -10,6 +11,8 @@ module Utilities
   def self?.timeout=: (String | Integer seconds) -> void
   def self?.viewport=: (String dimensions) -> void
   def self?.platform=: (String platform) -> void
+  def self?.appium_port=: (String | Integer port) -> void
+  def self?.appium_port: () -> Integer
   def self?.browser_options=: (Array[String] opts) -> void
   def self?.delete_browser_options: () -> void
   def self?.strict=: (bool enabled) -> void
