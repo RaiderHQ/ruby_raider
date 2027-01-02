@@ -185,4 +185,19 @@ describe 'Config timeout wiring' do
       expect(lines[start, 3]).to eq(config_lines)
     end
   end
+
+  FRAMEWORKS.product(%w[android ios cross_platform]).each do |framework, automation|
+    it "saves the Appium port in the #{framework} #{automation} config" do
+      config = YAML.safe_load(read_generated("#{framework}_#{automation}", 'config/config.yml'), permitted_classes: [Symbol])
+      expect(config['appium_port']).to eq 4723
+    end
+
+    it "connects the #{framework} #{automation} driver to the saved port and BrowserStack as before" do
+      helper = Dir.glob(File.join("#{framework}_#{automation}", '**', '*.rb')).map { |f| File.read(f) }
+                  .find { |c| c.include?('def configure_driver') }
+      expect(helper).to include("server_url: \"http://127.0.0.1:\#{appium_port}\"")
+      expect(helper).to include("YAML.load_file('config/config.yml')['appium_port']")
+      expect(helper).to include('hub-cloud.browserstack.com/wd/hub', "'appium_lib': { server_url: parsed_browserstack_url}")
+    end
+  end
 end

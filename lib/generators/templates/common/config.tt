@@ -1,4 +1,6 @@
-<% if mobile? -%>
+<% if single_platform? -%>
+<%= partial('appium_port_config') %>
+<% elsif mobile? -%>
 <%= partial('mobile_config', trim: false) %>
 <% else -%>
 <%= partial('web_config') %>

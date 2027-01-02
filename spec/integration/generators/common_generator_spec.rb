@@ -24,9 +24,11 @@ describe CommonGenerator do
     end
   end
 
-  shared_examples "doesn't create a config file" do |name|
-    it "doesn't create a config file" do
-      expect(File).not_to exist("#{name}/config/config.yml")
+  # A single-platform phone project keeps only the Appium port there.
+  shared_examples 'creates a config file with only the Appium port' do |name|
+    it 'creates a config file with only the Appium port' do
+      config = YAML.safe_load_file("#{name}/config/config.yml")
+      expect(config).to eq({ 'appium_port' => 4723 })
     end
   end
 
@@ -51,14 +53,14 @@ describe CommonGenerator do
   context 'with rspec and appium android' do
     include_examples 'creates common files', "#{FrameworkIndex::RSPEC}_#{AutomationIndex::ANDROID}"
     include_examples 'creates a capabilities file', "#{FrameworkIndex::RSPEC}_#{AutomationIndex::ANDROID}"
-    include_examples "doesn't create a config file", "#{FrameworkIndex::RSPEC}_#{AutomationIndex::ANDROID}"
+    include_examples 'creates a config file with only the Appium port', "#{FrameworkIndex::RSPEC}_#{AutomationIndex::ANDROID}"
     include_examples 'creates a gitignore file', "#{FrameworkIndex::RSPEC}_#{AutomationIndex::ANDROID}"
   end
 
   context 'with rspec and appium ios' do
     include_examples 'creates common files', "#{FrameworkIndex::RSPEC}_#{AutomationIndex::IOS}"
     include_examples 'creates a capabilities file', "#{FrameworkIndex::RSPEC}_#{AutomationIndex::IOS}"
-    include_examples "doesn't create a config file", "#{FrameworkIndex::RSPEC}_#{AutomationIndex::IOS}"
+    include_examples 'creates a config file with only the Appium port', "#{FrameworkIndex::RSPEC}_#{AutomationIndex::IOS}"
     include_examples 'creates a gitignore file', "#{FrameworkIndex::RSPEC}_#{AutomationIndex::IOS}"
   end
 

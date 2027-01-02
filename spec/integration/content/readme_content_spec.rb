@@ -30,7 +30,8 @@ describe 'Generated Readme content' do
         if web
           expect(section).to include('video.webm', 'raider u video off', 'raider u video on', 'video:')
         elsif %w[android ios].include?(automation)
-          expect(section).to include('video.mp4', 'raider u video off', 'creates `config/config.yml`')
+          expect(section).to include('video.mp4', 'raider u video off', 'adds a `video:` section to `config/config.yml`')
+          expect(section).not_to include('creates `config/config.yml`', 'create it if it is missing')
           expect(section).not_to include('no `config/config.yml`')
         else
           expect(section).to include('video.mp4', 'raider u video off')
@@ -310,7 +311,7 @@ describe 'Generated Readme: How the framework works' do
         it 'covers the folders, per-OS locators, Appium setup and the gesture helper' do
           section = section_of(readme)
           expect(section).to include('capabilities.yml', 'raider u start_appium', '[Reporting](#reporting)',
-                                     'timeout: 15', 'http://127.0.0.1:4723', '`gesture_helper.rb`',
+                                     'timeout: 15', 'http://127.0.0.1:4723', '--port 4725', 'appium_port', '`gesture_helper.rb`',
                                      '`swipe`', '`scroll_to`', 'requires the Raider runtime')
           expect(section).not_to include('select_by', 'hover', 'drag_and_drop', 'Reusing the login', '/wd/hub',
                                          'by_role', 'wait_helper', 'raider_element')
@@ -386,6 +387,16 @@ describe 'Generated Readme: How the framework works' do
         hook = framework == 'rspec' ? 'config.before(:each, :logged_in) do' : "Before('@logged_in') do"
         expect(section).to include(hook, 'SessionState.new(driver).reuse(')
       end
+    end
+  end
+
+  FRAMEWORKS.product(%w[android ios cross_platform]).each do |framework, automation|
+    it "says in the #{framework} #{automation} Readme that start_appium and the tests use the saved port" do
+      readme = read_generated("#{framework}_#{automation}", 'Readme.md').gsub(/\s+/, ' ')
+      expect(readme).not_to include('(plain `appium`)')
+      expect(readme).not_to match(%r{tests connect to it at `http://127\.0\.0\.1:4723`, Appium's default})
+      expect(readme).to include('It starts Appium on the port saved as `appium_port`',
+                                'the tests connect to that same port', '--port 4725')
     end
   end
 end

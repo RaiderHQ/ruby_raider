@@ -70,6 +70,8 @@ To run the examples, download the example [app](https://github.com/RaiderHQ/raid
 raider u start_appium
 ```
 
+Appium starts on port 4723. If that port is taken, choose another one with `raider u start_appium --port 4725`. The port (a whole number from 1 to 65535) is saved as `appium_port` in the project's `config/config.yml`, so the tests connect to it without a change to the code, and the next `raider u start_appium` uses it. Tests on BrowserStack are not affected.
+
 ### Optional Add-ons
 
 | Add-on | Flag | Description |
@@ -367,7 +369,7 @@ raider u raid                   # Run all tests (-p for parallel)
 raider u timeout [SECONDS]      # Set test timeout
 raider u viewport [DIMENSIONS]  # Set viewport size (e.g., 1920x1080)
 raider u platform [PLATFORM]    # Set platform for cross-platform tests
-raider u start_appium           # Start Appium server
+raider u start_appium           # Start Appium server on the saved port (4723 if none); --port 4725 chooses and saves it
 raider u desktop                # Download Raider Desktop
 raider u video [ACTION]         # Failure videos: install (ffmpeg), status, on, off
 raider u trace [on/off]         # Failure traces: turn on or off (Selenium)

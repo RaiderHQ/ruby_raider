@@ -86,6 +86,13 @@
     ENV[name] unless ENV[name].to_s.empty?
   end
 
+  # The port saved by `raider u start_appium --port`. Projects without one use Appium's default.
+  def appium_port
+    YAML.load_file('config/config.yml')['appium_port'] || 4723
+  rescue Errno::ENOENT
+    4723
+  end
+
   <%= partial('browserstack_config', strip: true) %>
 
   def configure_driver
@@ -93,6 +100,7 @@
       Appium::Driver.new({ caps: browserstack_caps,
                            'appium_lib': { server_url: parsed_browserstack_url}}, true)
     else
-      Appium::Driver.new({ caps: parsed_caps })
+      Appium::Driver.new({ caps: parsed_caps,
+                           'appium_lib': { server_url: "http://127.0.0.1:#{appium_port}" } })
     end
   end

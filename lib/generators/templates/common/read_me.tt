@@ -562,8 +562,12 @@ To log in once and reuse the session across tests, see [Reusing the login](#reus
 2. Download the example [app](https://github.com/RaiderHQ/raider_test_app) and put it in the project folder.
    `app` in `config/capabilities.yml` is its path<%= cross_platform? ? ' (`RaiderTestApp.app` for iOS, `app-release.apk` for Android)' : (ios? ? ' (`RaiderTestApp.app`)' : ' (`app-release.apk`)') %>.
 3. Start a<%= android? ? 'n Android emulator' : (ios? ? 'n iOS simulator' : ' simulator or an emulator') %> that matches `deviceName` and `platformVersion`.
-4. Start the Appium server with `raider u start_appium` (plain `appium`), and keep it running while the tests run.
-   The tests connect to it at `http://127.0.0.1:4723`, Appium's default address.
+4. Start the Appium server with `raider u start_appium`, and keep it running while the tests run.
+   It starts Appium on the port saved as `appium_port` in `config/config.yml`, and the tests connect to that same
+   port at `http://127.0.0.1:<port>`. A new project has 4723, Appium's default, so they connect to `http://127.0.0.1:4723`.
+   To use another port, for example when 4723 is taken, run `raider u start_appium --port 4725`. It saves the port, so
+   the next `raider u start_appium` and the tests use it without any change to the code. A port that is in use, or
+   is not a whole number from 1 to 65535, starts nothing and keeps the saved port. Tests on BrowserStack are not affected.
 <%- end -%>
 
 <%- if network_helper? -%>
@@ -787,7 +791,7 @@ The video is a `video.webm` built from page screenshots with ffmpeg.
 
 <%- if single_platform? -%>
 - Turn video off for one run with `VIDEO=off bundle exec rspec`, or for the project with
-  `raider u video off`, which creates `config/config.yml` with a `video:` section (`raider u video on` turns it back
+  `raider u video off`, which adds a `video:` section to `config/config.yml` (`raider u video on` turns it back
   on).
 <%- else -%>
 - Video is on by default: `video:` in `config/config.yml` (`enabled: true`, `fps: 5`, `max_width: 1280`).
@@ -825,7 +829,7 @@ The video is a `video.webm` built from page screenshots with ffmpeg.
 <%- else -%>
 - Each test records for at most 180 s, so the Appium host needs no ffmpeg; longer tests keep only their first 180 s.
 <%- end -%>
-  Set `time_limit` (seconds) under `video:` in `config/config.yml`<%= single_platform? ? ' (create it if it is missing)' : '' %> to change it; on Android, more
+  Set `time_limit` (seconds) under `video:` in `config/config.yml`<%= single_platform? ? ' (add the `video:` section if it is missing)' : '' %> to change it; on Android, more
   than 180 s needs ffmpeg on the Appium host.
 - `raider u video install` and `raider u video status` manage the ffmpeg that web projects use, cached in
   `~/.cache/raider` (override with `RAIDER_FFMPEG_PATH` or `RAIDER_CACHE_DIR`); they do not install ffmpeg on the

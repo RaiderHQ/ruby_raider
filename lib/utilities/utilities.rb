@@ -4,6 +4,7 @@ require 'yaml'
 
 module Utilities
   @path = 'config/config.yml'
+  DEFAULT_APPIUM_PORT = 4723
 
   class << self
     def browser=(browser)
@@ -42,6 +43,18 @@ module Utilities
 
     def platform=(platform)
       set('platform', platform)
+    end
+
+    def appium_port=(port)
+      set('appium_port', port.to_i)
+    end
+
+    # The saved Appium port, or Appium's default when the project has none.
+    def appium_port
+      return DEFAULT_APPIUM_PORT unless File.exist?(@path)
+
+      reload_config
+      @config.is_a?(Hash) ? (@config['appium_port'] || DEFAULT_APPIUM_PORT) : DEFAULT_APPIUM_PORT
     end
 
     def browser_options=(opts)
