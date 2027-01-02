@@ -32,7 +32,7 @@ module Utilities
     end
 
     def timeout=(seconds)
-      set('timeout', seconds.to_i)
+      set('timeout', parse_timeout(seconds.to_s))
     end
 
     def viewport=(dimensions)
@@ -103,6 +103,16 @@ module Utilities
     end
 
     private
+
+    # Whole or decimal seconds, 0 or more. Refuses anything else before the config is touched.
+    def parse_timeout(text)
+      return Integer(text, 10) if text.match?(/\A\d+\z/)
+
+      seconds = Float(text) if text.match?(/\A\d*\.\d+\z/)
+      return seconds if seconds&.finite?
+
+      raise ArgumentError, "Invalid timeout #{text.inspect}. Use a number of seconds, 0 or more, for example 10 or 2.5"
+    end
 
     # Single-key setter: reloads from disk, updates, and writes back
     def set(key, value)
