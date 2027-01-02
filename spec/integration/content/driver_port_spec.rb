@@ -39,17 +39,17 @@ describe 'Generated driver port' do
 
     it "connects the #{project} tests to the saved port" do
       args = connect(project, 4725)
-      expect(args.first.dig(:'appium_lib', :server_url)).to eq 'http://127.0.0.1:4725'
+      expect(args.first.dig(:appium_lib, :server_url)).to eq 'http://127.0.0.1:4725'
     end
 
     it "connects the #{project} tests to 4723 when no port was saved" do
       args = connect(project, :none)
-      expect(args.first.dig(:'appium_lib', :server_url)).to eq 'http://127.0.0.1:4723'
+      expect(args.first.dig(:appium_lib, :server_url)).to eq 'http://127.0.0.1:4723'
     end
 
     it "keeps the BrowserStack address for the #{project} tests whatever port is saved" do
       args = connect(project, 4725, 'TEST_ENV' => 'browserstack', 'BROWSERSTACK_USER' => 'u', 'BROWSERSTACK_KEY' => 'k')
-      expect(args.first.dig(:'appium_lib', :server_url)).to eq 'https://u:k@hub-cloud.browserstack.com/wd/hub'
+      expect(args.first.dig(:appium_lib, :server_url)).to eq 'https://u:k@hub-cloud.browserstack.com/wd/hub'
     end
   end
 end

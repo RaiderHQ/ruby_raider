@@ -210,8 +210,7 @@ class UtilityCommands < Thor
     helper = 'helpers/driver_helper.rb'
     return if port == Utilities::DEFAULT_APPIUM_PORT || !File.exist?(helper)
     content = File.read(helper)
-    return unless content.include?('appium_lib')
-    return if content.include?('appium_port')
+    return unless content.include?('appium_lib') && !content.include?('appium_port')
 
     say_error "Warning: the tests of this project still connect to port 4723, not #{port}. Add to #{helper}: " \
               "def appium_port = YAML.load_file('config/config.yml')['appium_port'] || 4723 " \
