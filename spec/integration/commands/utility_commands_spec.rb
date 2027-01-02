@@ -117,20 +117,18 @@ describe UtilityCommands do
 
     # Runs the command with a fake system. Returns what it started, its exit status and its messages.
     def start(port = nil)
-      command = utility.new([], port ? { port: port } : {})
+      command = utility.new([], port ? { port: } : {})
       started = []
       allow(command).to receive(:system) { |*args| started << args }
-      output = StringIO.new
-      $stderr = output
+      messages = []
+      allow(command).to receive(:say_error) { |text, *| messages << text }
       status = begin
         command.start_appium
         0
       rescue SystemExit => e
         e.status
       end
-      [started, status, output.string]
-    ensure
-      $stderr = STDERR
+      [started, status, messages.join("\n")]
     end
 
     it 'starts Appium on the port that is asked for and saves it in the project' do
@@ -199,12 +197,8 @@ describe UtilityCommands do
     end
 
     it 'explains the port in its help' do
-      output = StringIO.new
-      $stdout = output
-      utility.start(%w[help start_appium])
-      expect(output.string).to include('--port', '4723', 'saved')
-    ensure
-      $stdout = STDOUT
+      expect { utility.start(%w[help start_appium]) }
+        .to output(/--port.*4723.*saved/m).to_stdout
     end
   end
 end

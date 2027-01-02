@@ -144,3 +144,35 @@ RSpec.describe Utilities do
     end
   end
 end
+
+RSpec.describe Utilities, 'appium port' do
+  let(:tmp_dir) { 'tmp_appium_port_test' }
+
+  before do
+    FileUtils.mkdir_p("#{tmp_dir}/config")
+    Dir.chdir(tmp_dir)
+  end
+
+  after do
+    Dir.chdir('..')
+    FileUtils.rm_rf(tmp_dir)
+  end
+
+  it 'is 4723 without a config file' do
+    expect(described_class.appium_port).to eq 4723
+  end
+
+  it 'is 4723 when the config has no port, or is empty' do
+    File.write('config/config.yml', "timeout: 10\n")
+    expect(described_class.appium_port).to eq 4723
+    File.write('config/config.yml', '')
+    expect(described_class.appium_port).to eq 4723
+  end
+
+  it 'saves the port as a number and reads it back' do
+    File.write('config/config.yml', "timeout: 10\n")
+    described_class.appium_port = '4725'
+    expect(YAML.load_file('config/config.yml')).to eq({ 'timeout' => 10, 'appium_port' => 4725 })
+    expect(described_class.appium_port).to eq 4725
+  end
+end

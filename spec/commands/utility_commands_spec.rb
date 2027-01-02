@@ -51,3 +51,88 @@ RSpec.describe UtilityCommands do
     end
   end
 end
+
+RSpec.describe UtilityCommands, '#start_appium' do
+  let(:tmp_dir) { 'tmp_start_appium_test' }
+  let(:saved) { YAML.load_file('config/config.yml')['appium_port'] }
+
+  before do
+    FileUtils.mkdir_p("#{tmp_dir}/config")
+    Dir.chdir(tmp_dir)
+    File.write('config/config.yml', YAML.dump({ 'timeout' => 10 }))
+    Utilities.instance_variable_set(:@config, nil)
+  end
+
+  after do
+    Dir.chdir('..')
+    FileUtils.rm_rf(tmp_dir)
+    Utilities.instance_variable_set(:@config, nil)
+  end
+
+  # Returns what the fake system started, the exit status and the error messages.
+  def start(port = nil)
+    command = described_class.new([], port ? { port: } : {})
+    started = []
+    messages = []
+    allow(command).to receive(:system) { |*args| started << args }
+    allow(command).to receive(:say_error) { |text, *| messages << text }
+    status = begin
+      command.start_appium
+      0
+    rescue SystemExit => e
+      e.status
+    end
+    [started, status, messages.join("\n")]
+  end
+
+  it 'starts Appium on the given port and saves it' do
+    started, status, = start('4725')
+    expect([started, status, saved]).to eq [[%w[appium --port 4725]], 0, 4725]
+  end
+
+  it 'uses the saved port without a port' do
+    File.write('config/config.yml', YAML.dump({ 'appium_port' => 4730 }))
+    expect(start.first).to eq [%w[appium --port 4730]]
+  end
+
+  it 'starts plain appium and saves nothing when no port was saved' do
+    started, = start
+    expect(started).to eq [%w[appium]]
+    expect(saved).to be_nil
+  end
+
+  it 'starts plain appium for 4723' do
+    expect(start('4723').first).to eq [%w[appium]]
+  end
+
+  it 'does not save the port outside a project' do
+    FileUtils.rm_rf('config')
+    started, = start('4725')
+    expect([started, File.exist?('config/config.yml')]).to eq [[%w[appium --port 4725]], false]
+  end
+
+  %w[abc 0 70000 -1 4725.5 65536 123456].push('').each do |bad|
+    it "refuses #{bad.inspect} and keeps the saved port" do
+      File.write('config/config.yml', YAML.dump({ 'appium_port' => 4730 }))
+      started, status, message = start(bad)
+      expect([started, status, saved]).to eq [[], 1, 4730]
+      expect(message).to include('whole number from 1 to 65535')
+    end
+  end
+
+  it 'refuses a port that is in use, names it and saves nothing' do
+    allow(Socket).to receive(:tcp).with('127.0.0.1', 4725, any_args).and_return(true)
+    started, status, message = start('4725')
+    expect([started, status, saved]).to eq [[], 1, nil]
+    expect(message).to include('Port 4725 is already in use', 'raider utility start_appium --port')
+  end
+
+  it 'treats a refused connection as a free port' do
+    allow(Socket).to receive(:tcp).and_raise(Errno::ECONNREFUSED)
+    expect(start('4725').first).to eq [%w[appium --port 4725]]
+  end
+
+  it 'explains the port in its help' do
+    expect { described_class.start(%w[help start_appium]) }.to output(/--port.*4723.*saved/m).to_stdout
+  end
+end
