@@ -115,7 +115,7 @@ class UtilityCommands < Thor
   option :port, type: :string, required: false, desc: 'The port for Appium, 1 to 65535', aliases: '-p'
 
   def start_appium
-    port = options[:port] ? valid_port(options[:port]) : Utilities.appium_port
+    port = valid_port(options[:port] || Utilities.appium_port)
     ensure_port_free(port)
     Utilities.appium_port = port if options[:port] && File.exist?('config/config.yml')
     if port == Utilities::DEFAULT_APPIUM_PORT
@@ -204,11 +204,18 @@ class UtilityCommands < Thor
     exit 1
   end
 
+  # Appium listens on this computer, on IPv4 or IPv6.
+  def port_in_use?(port)
+    %w[127.0.0.1 ::1].any? do |host|
+      Socket.tcp(host, port, connect_timeout: 1) { true }
+    rescue SystemCallError, IOError
+      false
+    end
+  end
+
   def ensure_port_free(port)
-    Socket.tcp('127.0.0.1', port, connect_timeout: 1) { true }
-  rescue SystemCallError, IOError
-    nil
-  else
+    return unless port_in_use?(port)
+
     say_error "Port #{port} is already in use. Choose another one with: raider utility start_appium --port <port> " \
               '(a whole number from 1 to 65535)', :red
     exit 1

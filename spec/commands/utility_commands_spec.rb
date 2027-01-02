@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'fileutils'
+require 'socket'
 require 'yaml'
 require_relative '../../lib/ruby_raider'
 
@@ -125,6 +126,36 @@ RSpec.describe UtilityCommands, '#start_appium' do
     started, status, message = start('4725')
     expect([started, status, saved]).to eq [[], 1, nil]
     expect(message).to include('Port 4725 is already in use', 'raider utility start_appium --port')
+  end
+
+  it 'refuses a port that only answers on IPv6' do
+    allow(Socket).to receive(:tcp).with('127.0.0.1', 4725, any_args).and_raise(Errno::ECONNREFUSED)
+    allow(Socket).to receive(:tcp).with('::1', 4725, any_args).and_return(true)
+    started, status, message = start('4725')
+    expect([started, status]).to eq [[], 1]
+    expect(message).to include('Port 4725 is already in use')
+  end
+
+  it 'refuses a port that a real program is listening on' do
+    server = begin
+      TCPServer.new('127.0.0.1', 0)
+    rescue SystemCallError => e
+      skip "this machine does not let a test listen on a port (#{e.class})"
+    end
+    port = server.addr[1]
+    started, status, message = start(port.to_s)
+    expect([started, status]).to eq [[], 1]
+    expect(message).to include("Port #{port} is already in use")
+  ensure
+    server&.close
+  end
+
+  it 'refuses a saved port that was edited by hand to something else than a port' do
+    File.write('config/config.yml', YAML.dump({ 'appium_port' => 'abc' }))
+    started, status, message = start
+    expect([started, status]).to eq [[], 1]
+    expect(message).to include("'abc' is not a valid port", 'whole number from 1 to 65535')
+    expect(saved).to eq 'abc'
   end
 
   it 'treats a refused connection as a free port' do
