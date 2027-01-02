@@ -209,6 +209,7 @@ class UtilityCommands < Thor
   def warn_tests_ignore_port(port)
     helper = 'helpers/driver_helper.rb'
     return if port == Utilities::DEFAULT_APPIUM_PORT || !File.exist?(helper)
+
     content = File.read(helper)
     return unless content.include?('appium_lib') && !content.include?('appium_port')
 
