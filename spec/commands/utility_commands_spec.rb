@@ -170,6 +170,21 @@ RSpec.describe UtilityCommands, '#start_appium' do
       expect(message).to include('still connect to port 4723, not 4725', "['appium_port']", 'server_url', 'configure_driver')
     end
 
+    it 'saves the port in an older phone project that has no config.yml, and the lines it names then work' do
+      File.delete('config/config.yml')
+      File.write('config/capabilities.yml', "platformName: iOS\n")
+      File.write('helpers/driver_helper.rb', old_helper)
+      _, _, message = start('4725')
+      expect(YAML.load_file('config/config.yml')).to eq({ 'appium_port' => 4725 })
+      lines = message[/def appium_port.*?^  end$/m]
+      expect(lines).not_to be_nil
+      host = Object.new
+      host.instance_eval(lines)
+      expect(host.appium_port).to eq 4725
+      File.delete('config/config.yml')
+      expect(host.appium_port).to eq 4723
+    end
+
     it 'does not warn when the helper reads the saved port' do
       File.write('helpers/driver_helper.rb', "#{old_helper}# appium_port\n")
       expect(start('4725').last).to eq ''

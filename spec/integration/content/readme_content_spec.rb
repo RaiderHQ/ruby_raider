@@ -30,7 +30,8 @@ describe 'Generated Readme content' do
         if web
           expect(section).to include('video.webm', 'raider u video off', 'raider u video on', 'video:')
         elsif %w[android ios].include?(automation)
-          expect(section).to include('video.mp4', 'raider u video off', 'creates `config/config.yml`')
+          expect(section).to include('video.mp4', 'raider u video off', 'adds a `video:` section to `config/config.yml`')
+          expect(section).not_to include('creates `config/config.yml`', 'create it if it is missing')
           expect(section).not_to include('no `config/config.yml`')
         else
           expect(section).to include('video.mp4', 'raider u video off')

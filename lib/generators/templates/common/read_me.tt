@@ -791,7 +791,7 @@ The video is a `video.webm` built from page screenshots with ffmpeg.
 
 <%- if single_platform? -%>
 - Turn video off for one run with `VIDEO=off bundle exec rspec`, or for the project with
-  `raider u video off`, which creates `config/config.yml` with a `video:` section (`raider u video on` turns it back
+  `raider u video off`, which adds a `video:` section to `config/config.yml` (`raider u video on` turns it back
   on).
 <%- else -%>
 - Video is on by default: `video:` in `config/config.yml` (`enabled: true`, `fps: 5`, `max_width: 1280`).
@@ -829,7 +829,7 @@ The video is a `video.webm` built from page screenshots with ffmpeg.
 <%- else -%>
 - Each test records for at most 180 s, so the Appium host needs no ffmpeg; longer tests keep only their first 180 s.
 <%- end -%>
-  Set `time_limit` (seconds) under `video:` in `config/config.yml`<%= single_platform? ? ' (create it if it is missing)' : '' %> to change it; on Android, more
+  Set `time_limit` (seconds) under `video:` in `config/config.yml`<%= single_platform? ? ' (add the `video:` section if it is missing)' : '' %> to change it; on Android, more
   than 180 s needs ffmpeg on the Appium host.
 - `raider u video install` and `raider u video status` manage the ffmpeg that web projects use, cached in
   `~/.cache/raider` (override with `RAIDER_FFMPEG_PATH` or `RAIDER_CACHE_DIR`); they do not install ffmpeg on the
