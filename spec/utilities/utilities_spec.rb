@@ -145,7 +145,7 @@ RSpec.describe Utilities do
   end
 end
 
-RSpec.describe Utilities, 'appium port' do
+RSpec.describe Utilities, '.appium_port' do
   let(:tmp_dir) { 'tmp_appium_port_test' }
 
   before do
