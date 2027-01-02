@@ -46,8 +46,8 @@ RSpec.describe RubyRaider::Raider do # rubocop:disable RSpec/FilePath
     'selenium' => web + %w[models/data/users.yml models/model_factory.rb page_objects/pages/account.rb
                            page_objects/pages/login.rb spec/login_page_spec.rb],
     'selenium examples:false' => web + %w[page_objects/components/.keep page_objects/pages/.keep spec/.keep],
-    'ios' => phone,
-    'android' => phone,
+    'ios' => phone + %w[config/config.yml],
+    'android' => phone + %w[config/config.yml],
     'cross_platform' => phone + %w[config/config.yml helpers/appium_helper.rb]
   }.each do |kind, expected|
     it "writes exactly the files of a #{kind} project, and no require that leads nowhere" do
@@ -191,7 +191,7 @@ RSpec.describe RubyRaider::Raider do # rubocop:disable RSpec/FilePath
       expect(files('shop')).to include('config/capabilities.yml', 'helpers/gesture_helper.rb',
                                        'page_objects/pages/home.rb', 'spec/pdp_page_spec.rb')
       expect(files('shop').include?('helpers/appium_helper.rb')).to eq(automation == 'cross_platform')
-      expect(files('shop').include?('config/config.yml')).to eq(automation == 'cross_platform')
+      expect(files('shop')).to include('config/config.yml') # it keeps the Appium port
       expect(ruby_files_with_syntax_errors('shop')).to be_empty
     end
   end
