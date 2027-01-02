@@ -196,6 +196,15 @@ describe UtilityCommands do
       expect(saved).to eq 4730
     end
 
+    %w[ios android cross_platform].each do |automation|
+      it "gives no warning in a new #{automation} project" do
+        FileUtils.mkdir_p('helpers')
+        FileUtils.cp(File.join(orig_dir, "#{FrameworkIndex::RSPEC}_#{automation}", 'helpers/driver_helper.rb'), 'helpers')
+        started, status, message = start('4725')
+        expect([started, status, message]).to eq [[%w[appium --port 4725]], 0, '']
+      end
+    end
+
     it 'explains the port in its help' do
       expect { utility.start(%w[help start_appium]) }
         .to output(/--port.*4723.*saved/m).to_stdout

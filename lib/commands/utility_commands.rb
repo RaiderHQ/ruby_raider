@@ -118,6 +118,7 @@ class UtilityCommands < Thor
     port = valid_port(options[:port] || Utilities.appium_port)
     ensure_port_free(port)
     Utilities.appium_port = port if options[:port] && File.exist?('config/config.yml')
+    warn_tests_ignore_port(port)
     if port == Utilities::DEFAULT_APPIUM_PORT
       system 'appium'
     else
@@ -202,6 +203,20 @@ class UtilityCommands < Thor
     say_error "'#{value}' is not a valid port. Use a whole number from 1 to 65535, " \
               'for example: raider utility start_appium --port 4725', :red
     exit 1
+  end
+
+  # A project made before the port was saved connects to 4723 whatever is saved.
+  def warn_tests_ignore_port(port)
+    helper = 'helpers/driver_helper.rb'
+    return if port == Utilities::DEFAULT_APPIUM_PORT || !File.exist?(helper)
+    content = File.read(helper)
+    return unless content.include?('appium_lib')
+    return if content.include?('appium_port')
+
+    say_error "Warning: the tests of this project still connect to port 4723, not #{port}. Add to #{helper}: " \
+              "def appium_port = YAML.load_file('config/config.yml')['appium_port'] || 4723 " \
+              "and pass 'appium_lib': { server_url: \"http://127.0.0.1:\#{appium_port}\" } in the " \
+              'Appium::Driver.new call of configure_driver (not the BrowserStack one).', :yellow
   end
 
   # Appium listens on this computer, on IPv4 or IPv6.

@@ -388,4 +388,14 @@ describe 'Generated Readme: How the framework works' do
       end
     end
   end
+
+  FRAMEWORKS.product(%w[android ios cross_platform]).each do |framework, automation|
+    it "says in the #{framework} #{automation} Readme that start_appium and the tests use the saved port" do
+      readme = read_generated("#{framework}_#{automation}", 'Readme.md').gsub(/\s+/, ' ')
+      expect(readme).not_to include('(plain `appium`)')
+      expect(readme).not_to match(/tests connect to it at `http:\/\/127\.0\.0\.1:4723`, Appium's default/)
+      expect(readme).to include('It starts Appium on the port saved as `appium_port`',
+                                'the tests connect to that same port', '--port 4725')
+    end
+  end
 end

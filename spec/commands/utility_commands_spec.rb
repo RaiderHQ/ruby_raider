@@ -158,6 +158,33 @@ RSpec.describe UtilityCommands, '#start_appium' do
     expect(saved).to eq 'abc'
   end
 
+  describe 'the warning for a project whose tests ignore the saved port' do
+    let(:old_helper) { "require 'appium_lib'\nmodule DriverHelper\n  def configure_driver = Appium::Driver.new({ caps: 1 })\nend\n" }
+
+    before { FileUtils.mkdir_p('helpers') }
+
+    it 'warns, with the lines to add, but still starts Appium on the chosen port' do
+      File.write('helpers/driver_helper.rb', old_helper)
+      started, status, message = start('4725')
+      expect([started, status]).to eq [[%w[appium --port 4725]], 0]
+      expect(message).to include('still connect to port 4723, not 4725', "['appium_port']", 'server_url', 'configure_driver')
+    end
+
+    it 'does not warn when the helper reads the saved port' do
+      File.write('helpers/driver_helper.rb', "#{old_helper}# appium_port\n")
+      expect(start('4725').last).to eq ''
+    end
+
+    it 'does not warn for 4723, for a web project, or without a helper' do
+      File.write('helpers/driver_helper.rb', old_helper)
+      expect(start('4723').last).to eq ''
+      File.write('helpers/driver_helper.rb', "require 'selenium-webdriver'\n")
+      expect(start('4725').last).to eq ''
+      FileUtils.rm('helpers/driver_helper.rb')
+      expect(start('4725').last).to eq ''
+    end
+  end
+
   it 'treats a refused connection as a free port' do
     allow(Socket).to receive(:tcp).and_raise(Errno::ECONNREFUSED)
     expect(start('4725').first).to eq [%w[appium --port 4725]]
